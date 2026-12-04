@@ -4,6 +4,8 @@
 **Decision owner:** Alexandria product and technical owners  
 **Primary goal:** Publish Alexandria through DCISM-managed hosting while preserving the public repository, authentication, protected PDF access, submitter corrections, staff review, audit history, and administrator controls.
 
+**December 2026 update:** DCISM also provides PostgreSQL. The [database migration plan](school-postgres-data-migration-plan.md) covers the PostgreSQL track, its hosting prerequisites, and the Bun transition. The [Alexandria Supabase access audit](../reports/2026-12-01-alexandria-supabase-access-audit.md) records the school database preflight and the access and submission requirements for any backend. The MySQL options below reflect the earlier hosting assessment.
+
 ## Executive Recommendation
 
 Do **not** start with a direct Supabase-to-MySQL migration.

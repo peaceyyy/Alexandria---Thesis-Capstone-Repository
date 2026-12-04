@@ -1,0 +1,25 @@
+-- Run on the DCISM scratch database. This reads catalog metadata only.
+SELECT
+  has_schema_privilege(current_user, 'public', 'USAGE') AS can_use_public,
+  has_schema_privilege(current_user, 'public', 'CREATE') AS can_create_in_public,
+  has_database_privilege(current_user, current_database(), 'CREATE')
+    AS can_create_schema,
+  ARRAY(
+    SELECT c.relname::text
+    FROM pg_catalog.pg_class AS c
+    JOIN pg_catalog.pg_namespace AS n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'public'
+      AND c.relkind IN ('r', 'p', 'v', 'm', 'f')
+    ORDER BY c.relname
+  ) AS public_relations,
+  ARRAY(
+    SELECT n.nspname::text
+    FROM pg_catalog.pg_namespace AS n
+    WHERE n.nspname IN ('auth', 'storage')
+    ORDER BY n.nspname
+  ) AS auth_storage_schemas,
+  ARRAY(
+    SELECT e.extname::text
+    FROM pg_catalog.pg_extension AS e
+    ORDER BY e.extname
+  ) AS installed_extensions;

@@ -16,6 +16,7 @@ database objects.
 | `changes/` | Reviewed, manually applied change sets from the project's existing history. | No. Read the file's preconditions and run a matching preflight first. |
 | `checks/preflight/` | Read-only queries that establish the required live baseline. | Yes; read-only only. |
 | `checks/postflight/` | Read-only queries that verify a named historical change set. | Yes; read-only only. |
+| `school-postgres/` | Reviewed manual SQL for the isolated DCISM PostgreSQL rehearsal, with paired checks. | No. Use only on the named scratch target after review. |
 | `archive/snapshots/` | Schema reference snapshots. | No. |
 | `archive/superseded/` | Replaced or duplicate scripts retained for traceability. | No, unless an explicit incident-recovery plan calls for one. |
 

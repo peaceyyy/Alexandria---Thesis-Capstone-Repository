@@ -1,0 +1,50 @@
+# Reconcile Alexandria repository progress before migration
+
+**2026-12-02 (Asia/Taipei) · Access integration prepared for human review**
+
+## Review status
+
+The selected repository progress changes are in the `school-postgres-migration` worktree. They bring together scoped discovery, detail and file access, and the narrow review, submission form, and staff demo changes. The existing PDF route tests now specify completed and WIP progress explicitly. The [manual verification guide](../repository-access-manual-verification.md) follows this checkout's npm setup.
+
+The runtime review found that the Bun Docker draft omits `next.config.ts`, which sets the server action upload limit for PDFs. It also uses rolling Bun image tags while `package.json` proposes a specific Bun version. CI still uses npm, and the draft deletes `.env.example`. The access patch uses the current Node Dockerfile, npm lockfile, CI, and environment template. A Bun change should review the container, CI, install lockfile, and upload settings together.
+
+The application's approved source should land on `main` before the school migration begins. The [backend audit](2026-12-01-alexandria-supabase-access-audit.md) remains the record of the deployment gaps. The integration is ready for code review. Application verification, a commit, and a merge to `main` are pending.
+
+## What Git shows
+
+| Checkout or reference | State |
+| --- | --- |
+| Original checkout in `Documents` | Local `main` at `b3c328a1`, 18 commits behind the local `origin/main` reference. |
+| Migration worktree under `.codex/worktrees/school-postgres-migration` | `school-postgres-migration` at `306d628d`, the same commit as the local `origin/main` reference. The hosting plan edit and Supabase audit are local documentation changes in this worktree. |
+| `Alexandria-repository-progress` worktree | `codex/repository-progress-alignment` at `c2c27cde`. Its working copy has 19 modified or deleted tracked files and seven untracked files. The owning chat reported that application slices 1–3 await human review. |
+
+The local `origin/main` reference has one commit that the progress tip does not have. The progress tip has zero commits missing from `origin/main`. A Git merge of the progress tip therefore brings in zero commits at these observed refs. The pending features are working copy edits. Compare and snapshot the chosen changes before integration. Refresh the shared ref before starting that work. The GitHub branch list was not queried.
+
+The [access policy](../decisions/repository-access-and-progress-policy.md) matches across the two compared worktrees. All 25 files under `docs/sql/` match after normalizing line endings. The dated deployed Supabase contract has separate gaps that remain relevant even with matching source SQL.
+
+## Decisions
+
+| # | Area | Migration base | Progress worktree | Risk or dependency | Options and recommendation |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Discovery and pagination | Home calls the search RPC and gets WIP separately. The public result is filtered for completed progress after the RPC has applied its own filters and limits. | Home, browser, parser, and service use one viewer-scoped data set with exact counts and page controls. Related items and year choices follow the same scope. | App counts, related results, and pagination need consistent visibility. The direct discovery RPCs and table policies remain separate entry points. | **Integrate** the scoped list, related lookup, filters, counts, and pagination as one change. Preserve filters across pages and confirm that restricted records cannot affect results or totals. |
+| 2 | Detail, PDF, and cover access | Rules are spread across the detail service and file routes. The cover route checks acceptance without checking progress. | A shared access helper controls detail, PDF preview and download, and cover requests. Protected URLs use viewer-specific authorization before signing, with private caching headers. WIP cover publication is guarded. | The helper and its route and type changes must travel together. The existing PDF test fixture omits progress and asserts a blanket guest download denial. The incoming helper allows guests to preview and download accepted completed PDFs. | **Integrate** the shared policy and its callers together. Bring fixtures and test expectations in line with accepted completed access, WIP denial for guests, owner preview, and admin-only trash. Keep the file and cover checks in the review. |
+| 3 | Submit, revise, and review | The app has progress fields, but the existing correction validator rejects an explicitly empty publication date. | The review loader selects progress and proposal approval date. WIP acceptance keeps covers private. The same correction validation remains. Demo fixtures gain progress and approval dates, and the upload date control handles a missing value. | The December 1 deployed audit found that submit requires publication date and omits both progress and proposal approval date. It also found four missing app RPCs. An application-only review cannot close those gaps. | **Integrate** the narrow loader, fixture, and form changes with the access work. **Build on top** in a separate contract change for WIP submission and correction. Review app fields, actual target writes, review transitions, and file visibility together before enabling uploads. |
+| 4 | Direct API, database, and Storage | The checked-in SQL is the same on both sides. The live audit found acceptance-only guest filters and broad legacy discovery RPC access. | App reads build their own scope. App approval and media safeguards still depend on deployed backend and Storage behavior. | Direct requests can still reveal WIP through an exposed backend even if app pages look correct. Plain PostgreSQL will need its own trusted session and file delivery boundary. | **Build on top** with an explicit target contract. On Supabase, align RLS, grants, retained RPCs and buckets. On school PostgreSQL, prove equivalent access through server operations. Preserve pending and flagged ownership rules and admin-only trash. |
+| 5 | Runtime, Docker, and configuration | Checked-in CI and the Dockerfile use npm. The base includes an `.env.example` with documented variable names. | The dirty worktree also switches the Dockerfile and README to Bun, adds Bun files and changes the package manifests, and removes `.env.example`. CI still uses npm. | Copying these edits as part of access integration would change install and deploy behavior and drop the environment template. | **Omit from this change.** Preserve and review the Bun and Docker work separately with a single decision covering CI, lockfiles, the supported runtime, and environment documentation. |
+| 6 | Local docs and workflow files | The migration checkout has the audit and hosting notes. | The progress checkout has an untracked access implementation plan, manual verification guide, and local agent files. | Copying the whole worktree would mix product handoff with unrelated local configuration. | **Integrate** only the relevant access handoff and manual QA guidance after review. Keep local agent files and migration notes scoped to their own work. |
+
+## Order of integration
+
+1. Review the selected application changes in `school-postgres-migration`. Review the shared access helper with all its callers, the discovery query with its pagination UI, and the review and file contract with the [existing backend findings](2026-12-01-alexandria-supabase-access-audit.md).
+2. Keep migration implementation on hold while reviewing the runtime and backend decisions. Before sending the access patch to `main`, confirm the current shared ref and keep the migration planning notes separate from the application commit.
+3. Reconcile the target backend contract separately. The [access audit](2026-12-01-alexandria-supabase-access-audit.md) records the December 1 observations, the missing RPCs, and the required behavior. The ongoing migration should use the reviewed behavior as its baseline.
+4. Follow the repository verification gate and use ordinary guest, owner, non-owner member, moderator, and admin sessions when testing is authorized. Once the consolidation lands on `main`, update the migration branch from that reviewed baseline before changing its backend.
+
+### Applied patch inventory
+
+- Access and files: [access helper](../../Alexandria/lib/auth/thesis-access.ts), [detail page](../../Alexandria/app/theses/%5BthesisId%5D/page.tsx), [PDF route](../../Alexandria/app/api/theses/%5Bid%5D/file/route.ts), [cover route](../../Alexandria/app/api/theses/%5Bid%5D/teaser/route.ts), [shared result types](../../Alexandria/lib/services/types.ts), and [storage helper](../../Alexandria/lib/upload/storage-helper.ts).
+- Discovery: [home page](../../Alexandria/app/home/page.tsx), [thesis browser](../../Alexandria/components/layout/theses-browser.tsx), [search parser](../../Alexandria/lib/services/search-parsers.ts), and [thesis service](../../Alexandria/lib/services/thesis-service.ts). The thesis service also contains the matching detail contract.
+- Review and form: [review service](../../Alexandria/lib/services/review-service.ts), [admin demo fixtures](../../Alexandria/app/admin/demo/_lib/fixtures.ts), and [study basics form](../../Alexandria/app/upload/_components/steps/step-study-basics.tsx).
+- Review evidence: [existing PDF route test](../../Alexandria/app/api/theses/%5Bid%5D/file/route.test.ts) and [manual verification guide](../repository-access-manual-verification.md). Vitest setup files are ignored in this checkout. Confirm that the verification environment resolves the `@/` alias and Next.js's `server-only` marker when the PDF test runs.
+
+Sources reviewed: `.agent/workflows/surgical-merge.md`, `.agent/global_instructions.md`, the owning chat **Alexandria progress and access implementation…**, and the two working copies. This report records static findings. Application tests, builds, and live backend verification remain pending.
