@@ -609,6 +609,8 @@ async function loadThesisBundle(
       department,
       research_area,
       review_status,
+      project_progress,
+      proposal_approved_on,
       publication_date,
       publication_link,
       conference,
@@ -1126,6 +1128,9 @@ export async function setReviewStatus(
 
     if (input.nextStatus === "accepted") {
       const submission = await loadReviewSubmission(input.thesisId);
+      if (!isProjectProgress(submission.projectProgress)) {
+        return err(makeError("VALIDATION_FAILED", "Set a valid project progress before accepting this submission."));
+      }
       const progressErrors = getProgressRequirementErrors({
         progress: submission.projectProgress,
         proposalApprovedOn: submission.proposalApprovedOn,
@@ -1136,6 +1141,19 @@ export async function setReviewStatus(
       });
       if (progressErrors.length > 0) {
         return err(makeError("VALIDATION_FAILED", progressErrors[0]));
+      }
+
+      if (submission.projectProgress === "in_progress") {
+        const { data: media, error: mediaError } = await createAdminClient()
+          .from("thesis_media")
+          .select("published_storage_path")
+          .eq("thesis_id", input.thesisId)
+          .eq("asset_kind", "teaser_thumbnail")
+          .maybeSingle();
+        if (mediaError) return err(makeError("SUPABASE_ERROR", "The teaser thumbnail's privacy could not be checked."));
+        if (media?.published_storage_path) {
+          return err(makeError("CONFIGURATION_REQUIRED", "This WIP cover already has a public copy. Reconcile it in Storage before accepting this submission."));
+        }
       }
     }
 
@@ -1157,7 +1175,7 @@ export async function setReviewStatus(
   }
 }
 
-/** Promotes a staged teaser before recording acceptance; never expose staging paths publicly. */
+/** WIP stays staged; only completed work may publish a cover during acceptance. */
 export async function finalizeReviewAcceptance(
   thesisId: number,
 ): Promise<ServiceResult<ReviewSubmission>> {
@@ -1167,6 +1185,9 @@ export async function finalizeReviewAcceptance(
     await requireRole(["admin"]);
 
     const submission = await loadReviewSubmission(thesisId);
+    if (!isProjectProgress(submission.projectProgress)) {
+      return err(makeError("VALIDATION_FAILED", "Set a valid project progress before accepting this submission."));
+    }
     const progressErrors = getProgressRequirementErrors({
       progress: submission.projectProgress,
       proposalApprovedOn: submission.proposalApprovedOn,
@@ -1177,6 +1198,10 @@ export async function finalizeReviewAcceptance(
     });
     if (progressErrors.length > 0) {
       return err(makeError("VALIDATION_FAILED", progressErrors[0]));
+    }
+
+    if (submission.projectProgress === "in_progress") {
+      return setReviewStatus({ thesisId, nextStatus: "accepted" });
     }
 
     const admin = createAdminClient();
@@ -1199,7 +1224,7 @@ export async function finalizeReviewAcceptance(
       return ok(await loadReviewSubmission(thesisId));
     }
 
-    const promoted = await promoteTeaserThumbnailToPublic(media.staging_storage_path);
+    const promoted = await promoteTeaserThumbnailToPublic(thesisId, media.staging_storage_path);
     if (!promoted.publicPath) {
       return err(makeError("SUPABASE_ERROR", promoted.error ?? "The teaser thumbnail could not be promoted."));
     }
@@ -1250,6 +1275,19 @@ export async function adminUpdateSubmissionMetadata(
     }
 
     await requireRole(["admin"]);
+
+    if (input.values.project_progress === "in_progress") {
+      const { data: media, error: mediaError } = await createAdminClient()
+        .from("thesis_media")
+        .select("published_storage_path")
+        .eq("thesis_id", input.thesisId)
+        .eq("asset_kind", "teaser_thumbnail")
+        .maybeSingle();
+      if (mediaError) return err(makeError("SUPABASE_ERROR", "The teaser thumbnail's privacy could not be checked."));
+      if (media?.published_storage_path) {
+        return err(makeError("CONFIGURATION_REQUIRED", "Reconcile this cover's public Storage copy before changing the project to WIP."));
+      }
+    }
 
     const supabase = await createClient();
     const { error: rpcError } = await supabase.rpc(
@@ -1429,19 +1467,31 @@ export async function replaceTeaserThumbnail(
     if (user.role === "member") await requireOwnership(input.thesisId, user.id);
 
     const admin = user.role === "admin" ? createAdminClient() : null;
-    const { data: existingMedia } = admin
-      ? await admin
-          .from("thesis_media")
-          .select("published_storage_path, theses!inner(review_status)")
+    let existingPublicPath: string | null = null;
+    let shouldPublishReplacement = false;
+    if (admin) {
+      const [thesisResult, mediaResult] = await Promise.all([
+        admin.from("theses")
+          .select("review_status, project_progress")
+          .eq("id", input.thesisId)
+          .maybeSingle(),
+        admin.from("thesis_media")
+          .select("published_storage_path")
           .eq("thesis_id", input.thesisId)
           .eq("asset_kind", "teaser_thumbnail")
-          .maybeSingle()
-      : { data: null };
-    const isAcceptedAdminReplacement = Boolean(
-      existingMedia?.theses.some(
-        (thesis) => thesis.review_status === "accepted",
-      ),
-    );
+          .maybeSingle(),
+      ]);
+      if (thesisResult.error || mediaResult.error) {
+        return err(makeError("SUPABASE_ERROR", "The teaser thumbnail's publication state could not be checked."));
+      }
+      if (!thesisResult.data) return err(makeError("NOT_FOUND", "Thesis not found."));
+      existingPublicPath = mediaResult.data?.published_storage_path ?? null;
+      if (existingPublicPath && thesisResult.data.project_progress !== "completed") {
+        return err(makeError("CONFIGURATION_REQUIRED", "This protected cover already has a public copy. Reconcile it in Storage before replacing the cover."));
+      }
+      shouldPublishReplacement = thesisResult.data.review_status === "accepted"
+        && thesisResult.data.project_progress === "completed";
+    }
 
     let storedTeaser: Awaited<ReturnType<typeof uploadTeaserThumbnailToStaging>> | null = null;
     let promotedPath: string | null = null;
@@ -1450,8 +1500,8 @@ export async function replaceTeaserThumbnail(
         storedTeaser = user.role === "admin"
           ? await uploadAdminTeaserThumbnailToStaging(input.file, user.id)
           : await uploadTeaserThumbnailToStaging(input.file, user.id);
-        if (isAcceptedAdminReplacement) {
-          const promoted = await promoteTeaserThumbnailToPublic(storedTeaser.filePath);
+        if (shouldPublishReplacement) {
+          const promoted = await promoteTeaserThumbnailToPublic(input.thesisId, storedTeaser.filePath);
           if (!promoted.publicPath) {
             await removeTeaserThumbnailFromStaging(storedTeaser.filePath);
             return err(makeError("SUPABASE_ERROR", promoted.error ?? "The teaser thumbnail could not be promoted."));
@@ -1490,8 +1540,8 @@ export async function replaceTeaserThumbnail(
       ));
     }
 
-    if (user.role === "admin" && existingMedia?.published_storage_path) {
-      await removePublicTeaserThumbnail(existingMedia.published_storage_path);
+    if (user.role === "admin" && existingPublicPath) {
+      await removePublicTeaserThumbnail(existingPublicPath);
     }
 
     return ok(await loadReviewSubmission(input.thesisId));

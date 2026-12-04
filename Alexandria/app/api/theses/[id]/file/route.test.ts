@@ -35,11 +35,14 @@ describe("GET /api/theses/:id/file", () => {
     });
   });
 
-  function arrangeAdminClient(reviewStatus = "accepted") {
+  function arrangeAdminClient(
+    progress: "completed" | "in_progress" = "completed",
+  ) {
     const thesisQuery = queryResult({
       id: 1,
       title: "Example Thesis",
-      review_status: reviewStatus,
+      review_status: "accepted",
+      project_progress: progress,
       submitted_by_user_id: "member-id",
     });
     const fileQuery = queryResult({
@@ -57,7 +60,7 @@ describe("GET /api/theses/:id/file", () => {
     } as never);
   }
 
-  it("allows guests to preview an accepted PDF inline", async () => {
+  it("allows guests to preview an accepted completed PDF inline", async () => {
     arrangeAdminClient();
     vi.mocked(getCurrentUser).mockResolvedValue({
       data: null,
@@ -80,8 +83,8 @@ describe("GET /api/theses/:id/file", () => {
     );
   });
 
-  it("denies an explicit guest download", async () => {
-    arrangeAdminClient();
+  it("denies guests a download of an accepted WIP PDF", async () => {
+    arrangeAdminClient("in_progress");
     vi.mocked(getCurrentUser).mockResolvedValue({
       data: null,
       error: null,
@@ -96,11 +99,11 @@ describe("GET /api/theses/:id/file", () => {
     expect(createSignedUrl).not.toHaveBeenCalled();
   });
 
-  it("allows an active member to download an accepted PDF", async () => {
-    arrangeAdminClient();
+  it("allows an active non-owner member to download an accepted WIP PDF", async () => {
+    arrangeAdminClient("in_progress");
     vi.mocked(getCurrentUser).mockResolvedValue({
       data: {
-        id: "member-id",
+        id: "other-member-id",
         email: "member@usc.edu.ph",
         profile_name: "Member",
         usc_id: null,

@@ -4,7 +4,8 @@ import ThesesBrowser, {
 } from "@/components/layout/theses-browser";
 import { getCurrentUser } from "@/lib/services/auth-service";
 import { listOwnSubmissions } from "@/lib/services/review-service";
-import { getCommunityWorkInProgress, getTheses } from "@/lib/services/thesis-service";
+import { getTheses } from "@/lib/services/thesis-service";
+import { isSchoolThesisBrowseEnabled } from "@/lib/services/school-thesis-browse";
 import type { MySubmissionListItem } from "@/lib/services/types";
 import { SubmissionBanner } from "./_components/submission-banner";
 
@@ -48,13 +49,15 @@ export default async function HomePage({
   const user = userResult.data;
   const requestedOwnSubmissions = parsed.mine === "1";
   const showOwnSubmissions = requestedOwnSubmissions && Boolean(user);
+  const isScratchBrowse = !showOwnSubmissions && await isSchoolThesisBrowseEnabled();
 
-  const [publicThesesResult, communityWorkResult, ownSubmissionsResult, flaggedSubmissionsResult] =
+  const [researchResult, ownSubmissionsResult, flaggedSubmissionsResult] =
     await Promise.all([
       showOwnSubmissions
         ? Promise.resolve(null)
         : getTheses({
-            limit: 100,
+            page: parsed.page,
+            limit: 20,
             q: parsed.q,
             year_from: parsed.from,
             year_to: parsed.to,
@@ -62,16 +65,6 @@ export default async function HomePage({
             research_area: parsed.area,
             study_type: parsed.type,
             tag: parsed.tag,
-          }),
-      showOwnSubmissions || !user
-        ? Promise.resolve(null)
-        : getCommunityWorkInProgress({
-            limit: 100,
-            q: parsed.q,
-            year_from: parsed.from,
-            year_to: parsed.to,
-            department: parsed.department,
-            study_type: parsed.type,
           }),
       showOwnSubmissions
         ? listOwnSubmissions({ q: parsed.q, status: parsed.status ?? "all" })
@@ -82,7 +75,14 @@ export default async function HomePage({
   const role = user?.role ?? null;
   const items: BrowseThesisItem[] = showOwnSubmissions
     ? (ownSubmissionsResult?.data ?? []).map(mapOwnSubmission)
-    : [...(publicThesesResult?.data ?? []), ...(communityWorkResult?.data ?? [])];
+    : researchResult?.data ?? [];
+  const pagination = researchResult && !researchResult.error ? researchResult.meta ?? null : null;
+  const activeError = (showOwnSubmissions ? ownSubmissionsResult : researchResult)?.error;
+  const loadError = activeError
+    ? activeError.code === "VALIDATION_FAILED"
+      ? activeError.message
+      : "Research results could not be loaded. Please try again."
+    : null;
   const flaggedSubmissionCount = flaggedSubmissionsResult?.data?.length ?? 0;
   const query = firstValue(parsed.q);
 
@@ -93,9 +93,12 @@ export default async function HomePage({
       </Suspense>
       <ThesesBrowser
         items={items}
+        pagination={pagination}
+        loadError={loadError}
         role={role}
         profileName={user?.profile_name ?? null}
         isMySubmissions={showOwnSubmissions}
+        isScratchBrowse={isScratchBrowse}
         flaggedSubmissionCount={flaggedSubmissionCount}
       />
     </main>

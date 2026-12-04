@@ -1,9 +1,12 @@
 import { createAdminClient } from "../supabase/admin";
+import "server-only";
 import { DEPARTMENTS } from "../domain/departments";
-import { RESEARCH_AREA_IDS } from "../domain/research-areas";
+import { isResearchAreaId, RESEARCH_AREA_IDS } from "../domain/research-areas";
 import type { ProjectProgress } from "../domain/progress-policy";
+import { getThesisAccess } from "../auth/thesis-access";
 import { err, makeError, ok } from "./result";
-import { requireSession } from "./_guards";
+import { getCurrentUser } from "./auth-service";
+import { isSchoolThesisBrowseEnabled, querySchoolTheses } from "./school-thesis-browse";
 import type {
   FilterOptions,
   ServiceResult,
@@ -11,9 +14,9 @@ import type {
   ThesisCard,
   ThesisDetail,
   ThesisListParams,
-  DbThesis,
-  DbThesisAuthor,
-  DbThesisTag,
+  ThesisBrowseFilters,
+  ThesisCardQueryRow,
+  CurrentUser,
 } from "./types";
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -34,18 +37,56 @@ function mapAuthor(a: {
   };
 }
 
-type ThesisCardQueryRow = Pick<
-  DbThesis,
-  "id" | "title" | "year" | "abstract" | "research_area" | "department" | "study_type"
-> & {
-  thesis_authors?: Pick<
-    DbThesisAuthor,
-    "id" | "user_id" | "display_name" | "contribution_role" | "sort_order"
-  >[] | null;
-  thesis_tags?: Pick<DbThesisTag, "tag">[] | null;
-};
+const THESIS_CARD_SELECT = `
+  id, title, year, abstract, department, research_area, study_type,
+  review_status, project_progress,
+  thesis_authors (id, user_id, display_name, contribution_role, sort_order),
+  thesis_tags (tag)
+`;
 
-type PublicThesisSearchRow = { thesis_id: number; total_count: number };
+function getBrowseProgress(viewer: CurrentUser | null): ProjectProgress[] {
+  return (["completed", "in_progress"] as const).filter((project_progress) =>
+    getThesisAccess({ review_status: "accepted", project_progress }, viewer).canBrowse,
+  );
+}
+
+function escapeSearchPattern(value: string) {
+  // Literal substring search: user punctuation must not become a regex operator.
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function createBrowseQuery(
+  supabase: ReturnType<typeof createAdminClient>,
+  progress: ProjectProgress[],
+  filters: ThesisBrowseFilters,
+) {
+  const { searchPattern, researchAreaPattern, tags } = filters;
+  const searchEmbeds = searchPattern ? ", search_authors:thesis_authors(), search_tags:thesis_tags()" : "";
+  // Separate aliases filter the parent without trimming the card's full tag list.
+  const requiredTags = tags.map((_, index) => `, required_tag_${index}:thesis_tags!inner()`).join("");
+  let query = supabase.from("theses")
+    .select(`${THESIS_CARD_SELECT}${searchEmbeds}${requiredTags}`, { count: "exact" })
+    .eq("review_status", "accepted")
+    .in("project_progress", progress);
+
+  if (searchPattern) {
+    // Quote values in raw PostgREST logic; URL encoding is handled by the SDK.
+    const quotedPattern = JSON.stringify(searchPattern);
+    query = query
+      .filter("search_authors.display_name", "imatch", searchPattern)
+      .filter("search_tags.tag", "imatch", searchPattern)
+      .or(`title.imatch.${quotedPattern},abstract.imatch.${quotedPattern},search_authors.not.is.null,search_tags.not.is.null`);
+  }
+  if (filters.department?.length) query = query.in("department", filters.department);
+  if (filters.study_type?.length) query = query.in("study_type", filters.study_type);
+  if (filters.year_from !== undefined) query = query.gte("year", filters.year_from);
+  if (filters.year_to !== undefined) query = query.lte("year", filters.year_to);
+  if (researchAreaPattern) query = query.filter("research_area", "match", researchAreaPattern);
+  tags.forEach((tag, index) => {
+    query = query.eq(`required_tag_${index}.tag`, tag);
+  });
+  return query.order("year", { ascending: false }).order("id", { ascending: false });
+}
 
 function mapToThesisCard(row: ThesisCardQueryRow): ThesisCard {
   return {
@@ -62,165 +103,158 @@ function mapToThesisCard(row: ThesisCardQueryRow): ThesisCard {
   };
 }
 
-// ─── Public Browsing & Search ─────────────────────────────────────────────────
+// ─── Visibility-scoped Browsing & Search ───────────────────────────────────────
 
 /**
  * Future HTTP equivalent: GET /api/theses
- * Returns a paginated, filtered list of accepted thesis cards.
- * Default sort: year DESC.
+ * Resolves the active reader and applies visibility before filters/count/paging.
+ * Guests see accepted completed work; active members also see accepted WIP.
+ * Default sort: year DESC, id DESC.
  * Used by: Browse/Search page.
  */
 export async function getTheses(
   params?: ThesisListParams,
 ): Promise<ServiceResult<ThesisCard[]>> {
   try {
-    const page = Math.max(1, params?.page ?? 1);
-    const limit = Math.max(1, params?.limit ?? 20);
-
-    const supabase = createAdminClient();
-
-    const { data: searchResults, error: searchError } = await supabase.rpc("search_public_theses", {
-      search_query: params?.q || null,
-      year_from: params?.year_from || null,
-      year_to: params?.year_to || null,
-      departments: params?.department && params.department.length > 0 ? params.department : null,
-      research_areas: params?.research_area && params.research_area.length > 0 ? params.research_area : null,
-      study_types: params?.study_type && params.study_type.length > 0 ? params.study_type : null,
-      tags: params?.tag && params.tag.length > 0 ? params.tag : null,
-      page_number: page,
-      page_size: limit,
-    });
-
-    if (searchError) {
-      return err(makeError("SUPABASE_ERROR", searchError.message));
+    const page = params?.page ?? 1;
+    const limit = params?.limit ?? 20;
+    if (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(limit) || limit < 1 || limit > 100
+      || !Number.isSafeInteger(page * limit)) {
+      return err(makeError("VALIDATION_FAILED", "Use a valid page and a page size from 1 to 100."));
+    }
+    if (params?.research_area?.some((area) => !isResearchAreaId(area))) {
+      return err(makeError("VALIDATION_FAILED", "Choose a valid research area."));
+    }
+    if ((params?.tag?.length ?? 0) > 20) {
+      return err(makeError("VALIDATION_FAILED", "Choose at most 20 tags."));
     }
 
-    const searchRows = (searchResults ?? []) as PublicThesisSearchRow[];
-    if (searchRows.length === 0) {
-      return ok([], { total_count: 0, page, limit });
+    const viewerResult = await getCurrentUser();
+    const viewer = viewerResult.error ? null : viewerResult.data;
+    const progress = getBrowseProgress(viewer);
+    const offset = (page - 1) * limit;
+    const search = params?.q?.trim();
+    const areas = [...new Set(params?.research_area)];
+    const filters: ThesisBrowseFilters = {
+      department: params?.department,
+      study_type: params?.study_type,
+      year_from: params?.year_from,
+      year_to: params?.year_to,
+      searchPattern: search ? escapeSearchPattern(search) : null,
+      // Canonical IDs are validated above. Match whole CSV tokens.
+      researchAreaPattern: areas.length
+        ? `(^|,)[[:space:]]*(${areas.join("|")})[[:space:]]*(,|$)`
+        : null,
+      tags: [...new Set(params?.tag?.map((tag) => tag.trim()).filter(Boolean))],
+    };
+
+    let rows: ThesisCardQueryRow[];
+    let count: number;
+    if (await isSchoolThesisBrowseEnabled()) {
+      try {
+        ({ rows, count } = await querySchoolTheses(filters, progress, offset, limit));
+      } catch (error) {
+        const code = error instanceof Error && "code" in error && typeof error.code === "string"
+          && /^[A-Z0-9_]{1,32}$/.test(error.code) ? error.code : undefined;
+        console.error("[school-thesis-browse] Scratch query failed", { code });
+        return err(makeError("DATABASE_ERROR", "Research results could not be loaded."));
+      }
+    } else {
+      const supabase = createAdminClient();
+      const query = createBrowseQuery(supabase, progress, filters);
+      let result = await query.range(offset, offset + limit - 1);
+
+      // An out-of-range page still needs a trustworthy scoped total for navigation.
+      if (result.error?.code === "PGRST103") {
+        result = await createBrowseQuery(supabase, progress, filters).range(0, 0);
+        if (!result.error && result.count !== null) {
+          return ok([], { total_count: result.count, page, limit });
+        }
+      }
+      if (result.error || result.count === null) {
+        return err(makeError("SUPABASE_ERROR", "Research results could not be loaded."));
+      }
+      rows = (result.data ?? []) as unknown as ThesisCardQueryRow[];
+      count = result.count;
     }
-
-    const thesisIds = searchRows.map((row) => row.thesis_id);
-    const totalCount = Number(searchRows[0].total_count);
-
-    const { data, error } = await supabase
-      .from("theses")
-      .select(`
-        id,
-        title,
-        year,
-        abstract,
-        department,
-        research_area,
-        study_type,
-        review_status,
-        project_progress,
-        thesis_authors (
-          id,
-          user_id,
-          display_name,
-          contribution_role,
-          sort_order
-        ),
-        thesis_tags (
-          tag
-        )
-      `)
-      .in("id", thesisIds);
-
-    if (error) {
-      return err(makeError("SUPABASE_ERROR", error.message));
+    if (rows.some((row) => !getThesisAccess(row, viewer).canBrowse)) {
+      // Never silently remove rows and return a count from a different dataset.
+      return err(makeError("CONFIGURATION_REQUIRED", "Research visibility could not be confirmed."));
     }
-
-
-    const publicRows = ((data ?? []) as (ThesisCardQueryRow & { review_status?: string; project_progress?: string })[]).filter(
-      (row) => row.review_status === "accepted" && row.project_progress === "completed",
-    );
-    const cardsMap = new Map(publicRows.map((row) => [row.id, mapToThesisCard(row)]));
-    const cards: ThesisCard[] = thesisIds.map((id) => cardsMap.get(id)).filter(Boolean) as ThesisCard[];
-
-
-
-
-
-
-
-    return ok(cards, { total_count: totalCount, page, limit });
+    return ok(rows.map(mapToThesisCard), { total_count: count, page, limit });
   } catch (e: unknown) {
     const message = e instanceof Error ? e.message : "Failed to load theses.";
     return err(makeError("SUPABASE_ERROR", message));
   }
 }
 
-/** Returns accepted Thesis 1-passed work for an approved, signed-in community account. */
-export async function getCommunityWorkInProgress(
-  params?: ThesisListParams,
-): Promise<ServiceResult<ThesisCard[]>> {
-  try {
-    await requireSession();
-    const supabase = createAdminClient();
-    let query = supabase
-      .from("theses")
-      .select(`
-        id, title, year, abstract, department, research_area, study_type, project_progress,
-        thesis_authors (id, user_id, display_name, contribution_role, sort_order),
-        thesis_tags (tag)
-      `)
-      .eq("review_status", "accepted")
-      .eq("project_progress", "in_progress")
-      .order("year", { ascending: false });
+async function getRelatedTheses(
+  supabase: ReturnType<typeof createAdminClient>,
+  viewer: CurrentUser | null,
+  thesisId: number,
+  tags: string[],
+): Promise<ThesisCard[]> {
+  if (tags.length === 0) return [];
+  const progress = getBrowseProgress(viewer);
+  const overlap = new Map<number, Set<string>>();
+  let offset = 0;
 
-    if (params?.q?.trim()) query = query.ilike("title", `%${params.q.trim()}%`);
-    if (params?.department?.length) query = query.in("department", params.department);
-    if (params?.study_type?.length) query = query.in("study_type", params.study_type);
-    if (params?.year_from) query = query.gte("year", params.year_from);
-    if (params?.year_to) query = query.lte("year", params.year_to);
-
-    const { data, error } = await query;
-    if (error) return err(makeError("SUPABASE_ERROR", error.message));
-    return ok((data ?? []).map(mapToThesisCard), {
-      total_count: data?.length ?? 0,
-      page: 1,
-      limit: params?.limit ?? 20,
-    });
-  } catch (e: unknown) {
-    const message = e instanceof Error ? e.message : "Failed to load community work in progress.";
-    return err(makeError("SUPABASE_ERROR", message));
-  }
-}
-
-export async function getTagSuggestions(partialTag: string, limit: number = 10): Promise<ServiceResult<string[]>> {
-  try {
-    const supabase = createAdminClient();
-    const { data, error } = await supabase.rpc("get_tag_suggestions", {
-      partial_tag: partialTag,
-      max_results: limit,
-    });
-
-    if (error) {
-      return err(makeError("SUPABASE_ERROR", error.message));
+  // Scope the joined thesis before collecting/ranking matches. Paging avoids
+  // letting the API row cap or hidden records decide the five visible results.
+  while (true) {
+    const { data, error, count } = await supabase.from("thesis_tags")
+      .select("thesis_id, tag, visible_thesis:theses!inner()", { count: "exact" })
+      .in("tag", tags)
+      .neq("thesis_id", thesisId)
+      .eq("visible_thesis.review_status", "accepted")
+      .in("visible_thesis.project_progress", progress)
+      .order("thesis_id", { ascending: false })
+      .order("tag", { ascending: true })
+      .range(offset, offset + 499);
+    if (error || count === null || (!data?.length && offset < count)) return [];
+    const rows = (data ?? []) as unknown as { thesis_id: number; tag: string }[];
+    for (const row of rows) {
+      const matches = overlap.get(row.thesis_id) ?? new Set<string>();
+      matches.add(row.tag);
+      overlap.set(row.thesis_id, matches);
     }
-
-    const tags = ((data ?? []) as { tag: string }[]).map((row) => row.tag);
-    return ok(tags);
-  } catch (e: unknown) {
-    const message = e instanceof Error ? e.message : "Failed to load tag suggestions.";
-    return err(makeError("SUPABASE_ERROR", message));
+    offset += rows.length;
+    if (offset >= count) break;
   }
+
+  const ids = [...overlap.entries()]
+    .sort(([idA, tagsA], [idB, tagsB]) => tagsB.size - tagsA.size || idB - idA)
+    .slice(0, 5)
+    .map(([id]) => id);
+  if (ids.length === 0) return [];
+  const { data, error } = await supabase.from("theses")
+    .select(THESIS_CARD_SELECT)
+    .eq("review_status", "accepted")
+    .in("project_progress", progress)
+    .in("id", ids);
+  if (error) return [];
+  const cards = new Map(((data ?? []) as ThesisCardQueryRow[])
+    .filter((row) => getThesisAccess(row, viewer).canBrowse)
+    .map((row) => [row.id, mapToThesisCard(row)]));
+  return ids.flatMap((id) => {
+    const card = cards.get(id);
+    return card ? [card] : [];
+  });
 }
 
 /**
  * Future HTTP equivalent: GET /api/theses/:id
- * Returns the full detail payload for an accepted thesis, or a non-accepted
- * thesis when the signed-in viewer is its submitter.
+ * Resolves the active reader on the server and returns only permitted details.
+ * Owner/staff read exceptions do not imply PDF download or mutation permissions.
  * Includes authors, tags, file_access, and related_theses.
  * Used by: Thesis Detail page.
  */
 export async function getThesisById(
   id: number,
-  viewerId?: string,
 ): Promise<ServiceResult<ThesisDetail>> {
   try {
+    const viewerResult = await getCurrentUser();
+    const viewer = viewerResult.error ? null : viewerResult.data;
     const supabase = createAdminClient();
 
     const { data, error } = await supabase
@@ -256,9 +290,11 @@ export async function getThesisById(
         ),
         thesis_files (
           id,
-          is_primary
+          is_primary,
+          file_type
         ),
         thesis_media (
+          staging_storage_path,
           published_storage_path,
           asset_kind
         )
@@ -284,12 +320,8 @@ export async function getThesisById(
       return err(makeError("NOT_FOUND", "Thesis not found."));
     }
 
-    const isOwner = data.submitted_by_user_id === viewerId;
-    const isPublicRecord = data.review_status === "accepted" && data.project_progress === "completed";
-    const isCommunityWip = data.review_status === "accepted"
-      && data.project_progress === "in_progress"
-      && Boolean(viewerId);
-    if (!isPublicRecord && !isCommunityWip && !isOwner) {
+    const access = getThesisAccess(data, viewer);
+    if (!access.canReadDetail) {
       return err(makeError("NOT_FOUND", "Thesis not found."));
     }
 
@@ -297,70 +329,16 @@ export async function getThesisById(
       (t: { tag: string }) => t.tag,
     );
     const hasPrimaryFile = (data.thesis_files ?? []).some(
-      (f: { is_primary: boolean }) => f.is_primary,
+      (f: { is_primary: boolean; file_type: string }) => f.is_primary && f.file_type === "application/pdf",
     );
     const teaser = (data.thesis_media ?? []).find(
       (media: { asset_kind: string }) => media.asset_kind === "teaser_thumbnail",
-    ) as { published_storage_path: string | null } | undefined;
-    const teaserPublicUrl =
-      isPublicRecord && teaser?.published_storage_path
-        ? supabase.storage.from("thesis_teasers_public").getPublicUrl(teaser.published_storage_path).data.publicUrl
-        : null;
+    ) as { staging_storage_path: string | null; published_storage_path: string | null } | undefined;
+    const hasAccessibleTeaser = access.canPreviewCover && Boolean(
+      teaser?.staging_storage_path || (access.isPublicRecord && teaser?.published_storage_path),
+    );
 
-    // Related theses: fetch thesis_ids that share tags, ranked by overlap count
-    let relatedTheses: ThesisCard[] = [];
-    if (tags.length > 0) {
-      const { data: tagRows } = await supabase
-        .from("thesis_tags")
-        .select("thesis_id")
-        .in("tag", tags)
-        .neq("thesis_id", id)
-        .limit(50);
-
-      if (tagRows && tagRows.length > 0) {
-        const frequency: Record<number, number> = {};
-        for (const row of tagRows) {
-          frequency[row.thesis_id] = (frequency[row.thesis_id] ?? 0) + 1;
-        }
-
-        const relatedIds = Object.entries(frequency)
-          .sort(([, a], [, b]) => b - a)
-          .slice(0, 5)
-          .map(([tid]) => Number(tid));
-
-        if (relatedIds.length > 0) {
-          const { data: relatedData } = await supabase
-            .from("theses")
-            .select(
-              `
-              id,
-              title,
-              year,
-              abstract,
-              department,
-              research_area,
-              study_type,
-              thesis_authors (
-                id,
-                user_id,
-                display_name,
-                contribution_role,
-                sort_order
-              ),
-              thesis_tags (
-                tag
-              )
-            `,
-            )
-            .eq("review_status", "accepted")
-            .eq("project_progress", "completed")
-            .in("id", relatedIds)
-            .limit(5);
-
-          relatedTheses = (relatedData ?? []).map(mapToThesisCard);
-        }
-      }
-    }
+    const relatedTheses = await getRelatedTheses(supabase, viewer, id, tags);
 
     const detail: ThesisDetail = {
       id: data.id,
@@ -385,13 +363,13 @@ export async function getThesisById(
       tags,
       file_access: {
         has_primary_file: hasPrimaryFile,
-        preview_path: hasPrimaryFile ? `/api/theses/${id}/file` : null,
-        download_path: hasPrimaryFile ? `/api/theses/${id}/file?download=1` : null,
-        download_requires_auth: !isPublicRecord,
+        preview_path: hasPrimaryFile && access.canPreviewPdf ? `/api/theses/${id}/file` : null,
+        download_path: hasPrimaryFile && access.canDownloadPdf ? `/api/theses/${id}/file?download=1` : null,
+        download_requires_auth: !access.isPublicRecord,
       },
       related_theses: relatedTheses,
-      teaser_thumbnail: teaserPublicUrl
-        ? { public_url: teaserPublicUrl, alt: `Teaser thumbnail for ${data.title}` }
+      teaser_thumbnail: hasAccessibleTeaser
+        ? { preview_path: `/api/theses/${id}/teaser`, alt: `Teaser thumbnail for ${data.title}` }
         : null,
     };
 
@@ -404,36 +382,36 @@ export async function getThesisById(
 
 /**
  * Future HTTP equivalent: GET /api/filters
- * Returns controlled department and research-area values plus distinct accepted years.
+ * Returns controlled taxonomy and distinct years from the viewer's browse scope.
  * Used by: Browse page filter dropdowns.
  */
 export async function getFilterOptions(): Promise<ServiceResult<FilterOptions>> {
   try {
+    const viewerResult = await getCurrentUser();
+    const viewer = viewerResult.error ? null : viewerResult.data;
     const supabase = createAdminClient();
-
-    const [yearsResult] = await Promise.all([
-      supabase
-        .from("theses")
-        .select("year")
+    const years = new Set<number>();
+    let offset = 0;
+    while (true) {
+      const { data, error, count } = await supabase.from("theses")
+        .select("year", { count: "exact" })
         .eq("review_status", "accepted")
-        .order("year", { ascending: false }),
-    ]);
-
-    if (yearsResult.error) {
-      return err(makeError("SUPABASE_ERROR", yearsResult.error.message));
+        .in("project_progress", getBrowseProgress(viewer))
+        .order("year", { ascending: false })
+        .order("id", { ascending: false })
+        .range(offset, offset + 499);
+      if (error || count === null || (!data?.length && offset < count)) {
+        return err(makeError("SUPABASE_ERROR", "Filter options could not be loaded."));
+      }
+      for (const row of data ?? []) years.add(row.year as number);
+      offset += data?.length ?? 0;
+      if (offset >= count) break;
     }
-
-    const research_areas = [...RESEARCH_AREA_IDS];
-
-    const departments = [...DEPARTMENTS];
-
-    const years: number[] = [
-      ...new Set(
-        (yearsResult.data ?? []).map((r) => r.year as number),
-      ),
-    ];
-
-    return ok({ research_areas, departments, years });
+    return ok({
+      research_areas: [...RESEARCH_AREA_IDS],
+      departments: [...DEPARTMENTS],
+      years: [...years].sort((a, b) => b - a),
+    });
   } catch (e: unknown) {
     const message = e instanceof Error ? e.message : "Failed to load filter options.";
     return err(makeError("SUPABASE_ERROR", message));

@@ -1,18 +1,18 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getCurrentUser } from "@/lib/services/auth-service";
-import type { ReviewStatus } from "@/lib/services/types";
-import type { ProjectProgress } from "@/lib/domain/progress-policy";
+import { getThesisAccess, type ThesisAccessRecord } from "@/lib/auth/thesis-access";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 const THESIS_FILES_BUCKET = "thesis_files_bucket";
 const SIGNED_URL_TTL_SECONDS = 60;
+const PRIVATE_RESPONSE_HEADERS = {
+  "Cache-Control": "private, no-store",
+  Vary: "Cookie, Authorization",
+};
 
-type ThesisAccessRow = {
+type ThesisAccessRow = ThesisAccessRecord & {
   id: number;
   title: string;
-  review_status: ReviewStatus;
-  project_progress: ProjectProgress;
-  submitted_by_user_id: string | null;
 };
 
 function safePdfName(title: string) {
@@ -36,7 +36,7 @@ export async function GET(
   if (!Number.isSafeInteger(thesisId) || thesisId < 1) {
     return NextResponse.json(
       { error: "Invalid thesis identifier." },
-      { status: 400 },
+      { status: 400, headers: PRIVATE_RESPONSE_HEADERS },
     );
   }
 
@@ -46,31 +46,45 @@ export async function GET(
   } catch {
     return NextResponse.json(
       { error: "File access is not configured." },
-      { status: 500 },
+      { status: 500, headers: PRIVATE_RESPONSE_HEADERS },
     );
   }
 
-  const [principalResult, thesisResult, fileResult] = await Promise.all([
+  const [principalResult, thesisResult] = await Promise.all([
     getCurrentUser(),
     admin
       .from("theses")
-       .select("id, title, review_status, project_progress, submitted_by_user_id")
+      .select("id, title, review_status, project_progress, submitted_by_user_id")
       .eq("id", thesisId)
-      .maybeSingle(),
-    admin
-      .from("thesis_files")
-      .select("storage_path, file_type")
-      .eq("thesis_id", thesisId)
-      .eq("is_primary", true)
       .maybeSingle(),
   ]);
 
   if (thesisResult.error || !thesisResult.data) {
     return NextResponse.json(
       { error: "Thesis not found." },
-      { status: 404 },
+      { status: 404, headers: PRIVATE_RESPONSE_HEADERS },
     );
   }
+
+  const thesis = thesisResult.data as ThesisAccessRow;
+  const viewer = principalResult.error ? null : principalResult.data;
+  const access = getThesisAccess(thesis, viewer);
+  const wantsDownload = request.nextUrl.searchParams.get("download") === "1";
+
+  if (!access.canPreviewPdf || (wantsDownload && !access.canDownloadPdf)) {
+    return NextResponse.json(
+      { error: "You do not have access to this thesis PDF." },
+      { status: 403, headers: PRIVATE_RESPONSE_HEADERS },
+    );
+  }
+
+  // Resolve private asset metadata only after the viewer is authorized.
+  const fileResult = await admin
+    .from("thesis_files")
+    .select("storage_path, file_type")
+    .eq("thesis_id", thesisId)
+    .eq("is_primary", true)
+    .maybeSingle();
 
   if (
     fileResult.error
@@ -79,36 +93,7 @@ export async function GET(
   ) {
     return NextResponse.json(
       { error: "A primary thesis PDF is not available." },
-      { status: 404 },
-    );
-  }
-
-  const thesis = thesisResult.data as ThesisAccessRow;
-  const user = principalResult.data;
-  const isActiveUser = Boolean(user);
-  const isReviewer =
-    user?.role === "admin" || user?.role === "moderator";
-  const isAdmin = user?.role === "admin";
-  const isSubmitter = user?.id === thesis.submitted_by_user_id;
-  const isPublicCompleted =
-    thesis.review_status === "accepted" && thesis.project_progress === "completed";
-  const isCommunityWip =
-    thesis.review_status === "accepted"
-    && thesis.project_progress === "in_progress"
-    && isActiveUser;
-  const isTrashed = thesis.review_status === "trashed";
-  const isOwnerPreview =
-    isSubmitter
-    && ["for_review", "flagged"].includes(thesis.review_status);
-  const mayPreview = isPublicCompleted || isCommunityWip || (isReviewer && (!isTrashed || isAdmin)) || isOwnerPreview;
-  const wantsDownload = request.nextUrl.searchParams.get("download") === "1";
-  const mayDownload =
-    isPublicCompleted || isCommunityWip || (isReviewer && (!isTrashed || isAdmin));
-
-  if (!mayPreview || (wantsDownload && !mayDownload)) {
-    return NextResponse.json(
-      { error: "You do not have access to this thesis PDF." },
-      { status: 403 },
+      { status: 404, headers: PRIVATE_RESPONSE_HEADERS },
     );
   }
 
@@ -124,11 +109,11 @@ export async function GET(
   if (signedFileError || !signedFile?.signedUrl) {
     return NextResponse.json(
       { error: "The thesis PDF could not be opened." },
-      { status: 502 },
+      { status: 502, headers: PRIVATE_RESPONSE_HEADERS },
     );
   }
 
-  const response = NextResponse.redirect(signedFile.signedUrl);
-  response.headers.set("Cache-Control", "private, no-store");
-  return response;
+  return NextResponse.redirect(signedFile.signedUrl, {
+    headers: PRIVATE_RESPONSE_HEADERS,
+  });
 }

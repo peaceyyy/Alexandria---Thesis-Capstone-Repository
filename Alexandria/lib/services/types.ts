@@ -178,7 +178,7 @@ export type ThesisDetail = ThesisCard & {
     download_requires_auth: boolean;
   };
   related_theses: ThesisCard[]; // frontend-computed from tag overlap
-  teaser_thumbnail: { public_url: string; alt: string } | null;
+  teaser_thumbnail: { preview_path: string; alt: string } | null;
 };
 /** Dropdowns for year/department/research_area filters on the Browse page. */
 export type FilterOptions = {
@@ -381,6 +381,27 @@ export type ThesisListParams = {
   page?: number; // default 1
   limit?: number; // default 20
 };
+export type ThesisBrowseFilters = Omit<
+  ThesisListParams,
+  "q" | "page" | "limit" | "tag" | "research_area"
+> & {
+  searchPattern: string | null;
+  researchAreaPattern: string | null;
+  tags: string[];
+};
+
+export type ThesisCardQueryRow = Pick<
+  DbThesis,
+  "id" | "title" | "year" | "abstract" | "research_area" | "department" | "study_type"
+  | "review_status" | "project_progress"
+> & {
+  thesis_authors?: Pick<
+    DbThesisAuthor,
+    "id" | "user_id" | "display_name" | "contribution_role" | "sort_order"
+  >[] | null;
+  thesis_tags?: Pick<DbThesisTag, "tag">[] | null;
+};
+
 export type AdminThesisListParams = {
   review_status?: ReviewStatus;
   page?: number;

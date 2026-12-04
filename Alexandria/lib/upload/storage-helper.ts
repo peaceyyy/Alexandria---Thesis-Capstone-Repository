@@ -73,7 +73,7 @@ export async function uploadTeaserThumbnailToStaging(
     {
       upsert: false,
       contentType: file.type,
-      cacheControl: "31536000, immutable",
+      cacheControl: "0",
     },
   );
 
@@ -98,7 +98,7 @@ export async function uploadAdminTeaserThumbnailToStaging(
     {
       upsert: false,
       contentType: file.type,
-      cacheControl: "31536000, immutable",
+      cacheControl: "0",
     },
   );
   if (error) throw new Error(`Teaser upload failed: ${error.message}`);
@@ -131,13 +131,25 @@ export async function removePublicTeaserThumbnail(filePath: string): Promise<str
   }
 }
 
-export async function promoteTeaserThumbnailToPublic(stagingPath: string): Promise<{
+export async function promoteTeaserThumbnailToPublic(thesisId: number, stagingPath: string): Promise<{
   publicPath: string | null;
   error: string | null;
 }> {
   try {
+    const admin = createAdminClient();
+    const { data: thesis, error: thesisError } = await admin
+      .from("theses")
+      .select("project_progress")
+      .eq("id", thesisId)
+      .maybeSingle();
+
+    // Re-read persisted progress at the copy boundary; unknown/WIP stays private.
+    if (thesisError || thesis?.project_progress !== "completed") {
+      return { publicPath: null, error: "Only completed work may publish a teaser thumbnail." };
+    }
+
     const publicPath = `accepted/${crypto.randomUUID()}/${stagingPath.split("/").at(-1) ?? "teaser"}`;
-    const { error } = await createAdminClient().storage
+    const { error } = await admin.storage
       .from(TEASER_STAGING_BUCKET)
       .copy(stagingPath, publicPath, { destinationBucket: TEASER_PUBLIC_BUCKET });
     return { publicPath: error ? null : publicPath, error: error?.message ?? null };

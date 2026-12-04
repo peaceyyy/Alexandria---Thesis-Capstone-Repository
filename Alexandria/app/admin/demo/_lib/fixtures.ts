@@ -9,6 +9,8 @@ const DEMO_FIXTURES: Record<DemoTemplate, FormValues> = {
       "Description of the sample thesis. This fictional content demonstrates where an approved abstract would appear.",
     department: "CS",
     type_of_study: "thesis",
+    project_progress: "completed",
+    proposal_approved_on: "2025-01-10",
     research_areas: ["web_development", "algorithms"],
     authors: [
       {
@@ -42,6 +44,8 @@ const DEMO_FIXTURES: Record<DemoTemplate, FormValues> = {
       "Description of the sample capstone. This fictional content demonstrates where a project overview would appear.",
     department: "IT",
     type_of_study: "capstone",
+    project_progress: "completed",
+    proposal_approved_on: "2025-01-10",
     research_areas: ["web_development"],
     authors: [
       {

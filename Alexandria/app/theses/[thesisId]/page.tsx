@@ -45,7 +45,7 @@ export default async function ThesisDetails({
   }
 
   const userResult = await getCurrentUser();
-  const thesisResult = await getThesisById(id, userResult.data?.id);
+  const thesisResult = await getThesisById(id);
 
   const role = userResult.data?.role ?? null;
 
@@ -128,7 +128,7 @@ export default async function ThesisDetails({
             <section className="mt-6 flex flex-col gap-4 sm:flex-row sm:items-start">
               {thesis.teaser_thumbnail && (
                 <img
-                  src={thesis.teaser_thumbnail.public_url}
+                  src={thesis.teaser_thumbnail.preview_path}
                   alt={thesis.teaser_thumbnail.alt}
                   className="aspect-video w-full max-w-xl rounded-xl border border-[var(--color-separator-mid)] object-cover sm:w-80"
                 />

@@ -1,10 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { LayoutGrid, List, Loader2, Search, SlidersHorizontal } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import type { ReviewStatus, ThesisCard } from "@/lib/services/types";
+import type { PaginationMeta, ReviewStatus, ThesisCard } from "@/lib/services/types";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { WorkflowStatus } from "@/components/ui/workflow-status";
@@ -24,9 +24,12 @@ export type BrowseThesisItem = ThesisCard & {
 
 type ThesesBrowserProps = {
   items: BrowseThesisItem[];
+  pagination?: PaginationMeta | null;
+  loadError?: string | null;
   role: UserRole | null;
   profileName: string | null;
   isMySubmissions: boolean;
+  isScratchBrowse?: boolean;
   flaggedSubmissionCount: number;
 };
 
@@ -44,9 +47,12 @@ function splitResearchAreas(value: string | null) {
 
 function ThesesBrowserInner({
   items,
+  pagination = null,
+  loadError = null,
   role,
   profileName,
   isMySubmissions,
+  isScratchBrowse = false,
   flaggedSubmissionCount,
 }: ThesesBrowserProps) {
   const { navigate, isPending } = useResultUpdate();
@@ -96,6 +102,15 @@ function ThesesBrowserInner({
 
   const currentQuery = searchParams.toString();
   const currentBrowseHref = `${pathname}${currentQuery ? `?${currentQuery}` : ""}`;
+  const totalCount = pagination?.total_count ?? items.length;
+  const totalPages = pagination ? Math.max(1, Math.ceil(totalCount / pagination.limit)) : 1;
+  const goToPage = (page: number) => {
+    const nextParams = new URLSearchParams(searchParams.toString());
+    if (page === 1) nextParams.delete("page");
+    else nextParams.set("page", String(page));
+    const query = nextParams.toString();
+    navigate(query ? `${pathname}?${query}` : pathname);
+  };
 
   return (
     <div className="grid min-h-screen grid-cols-1 xl:h-screen xl:grid-cols-[auto_minmax(0,1fr)] motion-safe:xl:transition-[grid-template-columns] motion-safe:xl:duration-200">
@@ -149,7 +164,7 @@ function ThesesBrowserInner({
 
                 <div className="hidden h-4 w-px bg-[var(--color-separator)] sm:block" aria-hidden />
                 <p className="text-[13px] font-medium text-[var(--color-text-muted)]" aria-live="polite">
-                  {items.length} {items.length === 1 ? "study" : "studies"}
+                  {loadError ? "Results unavailable" : `${totalCount} ${totalCount === 1 ? "study" : "studies"}`}
                   {!isMySubmissions && hasFilters && (
                     <>
                       <span className="mx-1.5 opacity-40">&middot;</span>
@@ -232,7 +247,11 @@ function ThesesBrowserInner({
                 "transition-opacity duration-150 motion-reduce:transition-none",
                 isPending ? "opacity-60 pointer-events-none select-none" : "opacity-100",
               ].join(" ")}
-            >{items.length === 0 ? (
+            >{loadError ? (
+              <div role="alert" className="rounded-xl border border-[var(--color-separator)] bg-[var(--color-surface)]/50 p-6 text-center">
+                <p className="text-sm text-[var(--color-text-muted)]">{loadError}</p>
+              </div>
+            ) : items.length === 0 ? (
             <div className="flex h-64 flex-col items-center justify-center rounded-xl border border-[var(--color-separator)] bg-[var(--color-surface)]/50 p-6 text-center">
               <Search size={40} className="mb-4 text-[var(--color-text-muted)]/50" />
               <h3 className="mb-1 text-base font-semibold text-[var(--color-text)]">
@@ -322,7 +341,9 @@ function ThesesBrowserInner({
               );
 
               const card = viewMode === "comfortable" ? (
-                <article className="group flex h-full flex-col overflow-hidden rounded-xl border border-[var(--color-separator)] bg-[var(--color-text)]/[0.03] transition hover:-translate-y-0.5 hover:border-[var(--color-text)]/20 hover:bg-[var(--color-text)]/[0.04]">
+                <article className={`group flex h-full flex-col overflow-hidden rounded-xl border border-[var(--color-separator)] bg-[var(--color-text)]/[0.03] ${
+                  isScratchBrowse ? "" : "transition hover:-translate-y-0.5 hover:border-[var(--color-text)]/20 hover:bg-[var(--color-text)]/[0.04]"
+                }`}>
                   {/* Thumbnail */}
                   <div className="flex-shrink-0 overflow-hidden border-b border-[var(--color-separator)]">
                     {/* Branded placeholder shown until real thumbnail is available */}
@@ -362,7 +383,7 @@ function ThesesBrowserInner({
                   </div>
                 </article>
               ) : (
-                <article className="group px-3 py-4 transition-colors hover:bg-[var(--color-text)]/[0.025]">
+                <article className={`group px-3 py-4 ${isScratchBrowse ? "" : "transition-colors hover:bg-[var(--color-text)]/[0.025]"}`}>
                   <div className="flex items-start gap-3">
                     <div className="min-w-0 flex-1">
                       <div className="flex items-start justify-between gap-2">
@@ -399,6 +420,9 @@ function ThesesBrowserInner({
                 </article>
               );
 
+              // Scratch IDs can overlap with records in Supabase.
+              if (isScratchBrowse) return <Fragment key={item.id}>{card}</Fragment>;
+
               return item.reviewStatus === "flagged" ? (
                 <Link
                   key={item.id}
@@ -419,6 +443,25 @@ function ThesesBrowserInner({
               );
             })}
             </div>
+            )}
+            {!isMySubmissions && !loadError && pagination && (pagination.page > 1 || totalPages > 1) && (
+              <nav aria-label="Research result pages" className="mt-6 flex flex-wrap items-center justify-between gap-3">
+                <p className="text-[13px] text-[var(--color-text-muted)]" aria-live="polite">
+                  {items.length > 0
+                    ? `Showing ${(pagination.page - 1) * pagination.limit + 1}–${(pagination.page - 1) * pagination.limit + items.length} of ${totalCount}`
+                    : "No studies on this page."}
+                </p>
+                <div className="flex gap-2">
+                  <Button variant="outline" size="sm" disabled={isPending || pagination.page <= 1}
+                    onClick={() => goToPage(Math.min(pagination.page - 1, totalPages))}>
+                    Previous
+                  </Button>
+                  <Button variant="outline" size="sm" disabled={isPending || pagination.page >= totalPages}
+                    onClick={() => goToPage(pagination.page + 1)}>
+                    Next
+                  </Button>
+                </div>
+              </nav>
             )}
             </div> {/* end result content fade wrapper */}
           </div> {/* end result region */}
