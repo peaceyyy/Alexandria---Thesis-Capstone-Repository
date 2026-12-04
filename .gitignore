@@ -6,3 +6,7 @@ node_modules/
 .claude/
 demo-thesis-pdfs/
 *.env
+
+# BALAI: generated Claude Code skills — build artifact of .agent/.
+# Do not hand-edit or commit; rebuild with boot_agent.py.
+.claude/skills/

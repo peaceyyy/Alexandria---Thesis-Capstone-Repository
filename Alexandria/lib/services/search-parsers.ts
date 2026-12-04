@@ -15,7 +15,7 @@ export const publicThesisSearchSchema = z.object({
   tag: stringToArray.optional().catch(undefined),
   mine: z.enum(["1"]).optional().catch(undefined),
   status: z.enum(["all", "for_review", "flagged", "accepted"]).optional().catch(undefined),
-  page: z.coerce.number().min(1).default(1).catch(1),
+  page: z.coerce.number().int().min(1).default(1).catch(1),
 });
 
 export type PublicThesisSearchParams = z.infer<typeof publicThesisSearchSchema>;

@@ -93,7 +93,7 @@ export function StepStudyBasics() {
         hint="The date your thesis was presented or formally published."
       >
         <DatePicker
-          value={watch("publication_date")}
+          value={watch("publication_date") ?? ""}
           onChange={(val) =>
             setValue("publication_date", val, { shouldDirty: true, shouldValidate: true })
           }

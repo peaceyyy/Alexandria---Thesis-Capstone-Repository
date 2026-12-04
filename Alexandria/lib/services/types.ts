@@ -178,7 +178,7 @@ export type ThesisDetail = ThesisCard & {
     download_requires_auth: boolean;
   };
   related_theses: ThesisCard[]; // frontend-computed from tag overlap
-  teaser_thumbnail: { public_url: string; alt: string } | null;
+  teaser_thumbnail: { preview_path: string; alt: string } | null;
 };
 /** Dropdowns for year/department/research_area filters on the Browse page. */
 export type FilterOptions = {

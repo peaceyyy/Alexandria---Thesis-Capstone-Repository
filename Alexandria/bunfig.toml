@@ -1,0 +1,13 @@
+# Bun configuration for Alexandria
+# Applies to local dev and the Docker build in Coolify.
+
+[install]
+# Fail loudly if bun.lockb is out of sync (mirrors `npm ci` behavior in CI/CD).
+# Set to false locally if you need to add packages without updating the lockfile first.
+frozenLockfile = false
+
+[install.cache]
+# Disable cache in CI/Docker to ensure clean, reproducible installs.
+# Override with BUN_INSTALL_CACHE_DIR env var in local dev if you want caching.
+disable = false
+
