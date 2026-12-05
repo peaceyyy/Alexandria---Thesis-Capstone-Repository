@@ -14,6 +14,7 @@ export function StepStudyBasics() {
   } = useFormContext<FormValues>();
 
   const proposalApprovedOn = watch("proposal_approved_on");
+  const publicationDate = watch("publication_date") ?? "";
 
   return (
     <StepWrapper
@@ -93,7 +94,7 @@ export function StepStudyBasics() {
         hint="The date your thesis was presented or formally published."
       >
         <DatePicker
-          value={watch("publication_date") ?? ""}
+          value={publicationDate}
           onChange={(val) =>
             setValue("publication_date", val, { shouldDirty: true, shouldValidate: true })
           }
@@ -102,11 +103,11 @@ export function StepStudyBasics() {
         />
 
         {/* Derived year badge — appears once a valid date is chosen */}
-        {watch("publication_date") && !errors.publication_date && (
+        {publicationDate && !errors.publication_date && (
           <p className="flex items-center gap-1.5 text-xs text-[var(--color-text-muted)] animate-in fade-in duration-200">
             <span className="text-[9px] font-semibold uppercase tracking-widest">Year</span>
             <span className="rounded-md border border-[var(--color-brand-bright)]/20 bg-[var(--color-brand-bright)]/8 px-2 py-0.5 font-mono text-[11px] font-medium text-[var(--color-brand-bright)]">
-              {watch("publication_date").slice(0, 4)}
+              {publicationDate.slice(0, 4)}
             </span>
             <span className="text-[var(--color-text-muted)] opacity-50">— automatically derived from date above</span>
           </p>

@@ -46,6 +46,8 @@ type OwnSubmissionRow = Pick<
   | "abstract"
   | "department"
   | "research_area"
+  | "project_progress"
+  | "proposal_approved_on"
   | "publication_date"
   | "publication_link"
   | "deployment_link"
@@ -292,7 +294,7 @@ export async function submitThesis(
     if (input.publication_date && (!isValidCalendarDate(input.publication_date) || input.publication_date > currentCalendarDate)) {
       return err(makeError("VALIDATION_FAILED", "Publication date must be valid and cannot be later than today"));
     }
-    const progressErrors = getProgressRequirementErrors({
+    const [progressError] = getProgressRequirementErrors({
       progress: input.project_progress,
       proposalApprovedOn: input.proposal_approved_on,
       publicationDate: input.publication_date,
@@ -300,13 +302,17 @@ export async function submitThesis(
       conference: input.conference,
       hasPrimaryPdf: true,
     });
-    if (progressErrors.length > 0) {
-      return err(makeError("VALIDATION_FAILED", progressErrors[0]));
+    const repositoryDate = input.project_progress === "completed"
+      ? input.publication_date
+      : input.proposal_approved_on;
+    if (progressError || !repositoryDate) {
+      return err(makeError(
+        "VALIDATION_FAILED",
+        progressError ?? "A date is required to determine the repository year.",
+      ));
     }
 
-    const repositoryYear = Number(
-      (input.project_progress === "completed" ? input.publication_date : input.proposal_approved_on).slice(0, 4),
-    );
+    const repositoryYear = Number(repositoryDate.slice(0, 4));
 
     let storedFile: StoredThesisFile;
     try {
