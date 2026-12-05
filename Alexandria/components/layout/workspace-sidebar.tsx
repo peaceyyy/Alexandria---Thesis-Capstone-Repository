@@ -33,6 +33,7 @@ type WorkspaceSidebarProps = {
   role: UserRole | null;
   profileName?: string | null;
   flaggedSubmissionCount?: number;
+  isSchoolUploadEnabled?: boolean;
 };
 
 const STORAGE_KEY = "alex:public-sidebar-collapsed";
@@ -42,6 +43,7 @@ function SidebarContent({
   role,
   profileName,
   flaggedSubmissionCount = 0,
+  isSchoolUploadEnabled = false,
   className,
   isCollapsed = false,
   onToggleCollapse,
@@ -59,6 +61,8 @@ function SidebarContent({
   const isPrivileged = role === "admin" || role === "moderator";
   const browseActive = pathname === "/home";
   const submissionsActive = pathname === "/home" && searchParams.get("mine") === "1";
+  const schoolUploadActive = pathname === "/school/upload";
+  const schoolSubmissionsActive = pathname === "/school/submissions";
   const [faqOpen, setFaqOpen] = useState(false);
   const [maintainersOpen, setMaintainersOpen] = useState(false);
 
@@ -133,6 +137,35 @@ function SidebarContent({
             <span className={styles.workspaceLabel}>My submissions</span>
             {flaggedSubmissionCount > 0 && <span className={styles.revisionBadge}>{flaggedSubmissionCount}</span>}
           </Link>
+        )}
+        {role && isSchoolUploadEnabled && (
+          <>
+            {!isCollapsed && (
+              <div className="mt-3 px-2 pb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--color-text-muted)]">
+                School staging
+              </div>
+            )}
+            <Link
+              href="/school/upload"
+              className={cn(styles.workspaceAction, schoolUploadActive && styles.workspaceActionActive)}
+              aria-current={schoolUploadActive ? "page" : undefined}
+              title={isCollapsed ? "Submit to school" : undefined}
+              onClick={onNavigate}
+            >
+              <Upload size={15} aria-hidden />
+              <span className={styles.workspaceLabel}>Submit to school</span>
+            </Link>
+            <Link
+              href="/school/submissions"
+              className={cn(styles.workspaceAction, schoolSubmissionsActive && styles.workspaceActionActive)}
+              aria-current={schoolSubmissionsActive ? "page" : undefined}
+              title={isCollapsed ? "School submissions" : undefined}
+              onClick={onNavigate}
+            >
+              <FileText size={15} aria-hidden />
+              <span className={styles.workspaceLabel}>School submissions</span>
+            </Link>
+          </>
         )}
       </nav>
 

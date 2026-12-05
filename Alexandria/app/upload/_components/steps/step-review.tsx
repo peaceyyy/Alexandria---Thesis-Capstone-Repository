@@ -13,6 +13,8 @@ interface StepReviewProps {
   selectedFile: File | null;
   teaserFile: File | null;
   onOpenSubmit: () => void;
+  isPdfRequired?: boolean;
+  showTeaser?: boolean;
 }
 
 // ─── Small read-only summary row ──────────────────────────────────────────────
@@ -131,6 +133,8 @@ export function StepReview({
   selectedFile,
   teaserFile,
   onOpenSubmit,
+  isPdfRequired = true,
+  showTeaser = true,
 }: StepReviewProps) {
   const {
     watch,
@@ -152,9 +156,9 @@ export function StepReview({
       const step = FIELD_STEP_MAP[field];
       if (step) stepsWithErrors.add(step);
     });
-    if (!selectedFile) stepsWithErrors.add(6);
+    if (isPdfRequired && !selectedFile) stepsWithErrors.add(6);
     return stepsWithErrors;
-  }, [errors, selectedFile]);
+  }, [errors, isPdfRequired, selectedFile]);
 
   const hasAnyError = errorSteps.size > 0;
   const authorsList = values.authors.filter((a) => a.contribution_role === "author");
@@ -297,9 +301,21 @@ export function StepReview({
             detail={`${(selectedFile.size / (1024 * 1024)).toFixed(2)} MB`}
           />
         ) : (
-          <p className="text-sm italic text-[var(--color-danger)] opacity-70">No PDF uploaded yet.</p>
+          <p
+            className={
+              isPdfRequired
+                ? "text-sm italic text-[var(--color-danger)] opacity-70"
+                : "text-sm italic text-[var(--color-text-muted)]"
+            }
+          >
+            {isPdfRequired
+              ? "No PDF uploaded yet."
+              : "Optional for work in progress — no PDF attached."}
+          </p>
         )}
-        <SummaryRow label="Teaser Thumbnail" value={teaserFile?.name ?? "Optional — not attached"} />
+        {showTeaser && (
+          <SummaryRow label="Teaser Thumbnail" value={teaserFile?.name ?? "Optional — not attached"} />
+        )}
       </ReviewSection>
     </div>
   );

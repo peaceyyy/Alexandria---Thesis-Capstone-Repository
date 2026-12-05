@@ -6,6 +6,7 @@ import { getCurrentUser } from "@/lib/services/auth-service";
 import { listOwnSubmissions } from "@/lib/services/review-service";
 import { getTheses } from "@/lib/services/thesis-service";
 import { isSchoolThesisBrowseEnabled } from "@/lib/services/school-thesis-browse";
+import { isSchoolThesisUploadEnabled } from "@/lib/services/school-thesis-upload-config";
 import type { MySubmissionListItem } from "@/lib/services/types";
 import { SubmissionBanner } from "./_components/submission-banner";
 
@@ -50,6 +51,7 @@ export default async function HomePage({
   const requestedOwnSubmissions = parsed.mine === "1";
   const showOwnSubmissions = requestedOwnSubmissions && Boolean(user);
   const isScratchBrowse = !showOwnSubmissions && await isSchoolThesisBrowseEnabled();
+  const isSchoolUploadEnabled = await isSchoolThesisUploadEnabled();
 
   const [researchResult, ownSubmissionsResult, flaggedSubmissionsResult] =
     await Promise.all([
@@ -99,6 +101,7 @@ export default async function HomePage({
         profileName={user?.profile_name ?? null}
         isMySubmissions={showOwnSubmissions}
         isScratchBrowse={isScratchBrowse}
+        isSchoolUploadEnabled={isSchoolUploadEnabled}
         flaggedSubmissionCount={flaggedSubmissionCount}
       />
     </main>

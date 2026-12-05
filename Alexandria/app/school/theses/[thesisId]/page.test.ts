@@ -3,12 +3,17 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getCurrentUser } from "@/lib/services/auth-service";
 import { isSchoolThesisBrowseEnabled } from "@/lib/services/school-thesis-browse";
 import { getSchoolThesisById } from "@/lib/services/school-thesis-detail";
+import { isSchoolThesisUploadEnabled } from "@/lib/services/school-thesis-upload-config";
 import SchoolThesisDetailsPage from "./page";
 
 vi.mock("next/navigation", () => ({
   notFound: vi.fn(() => {
     throw new Error("NEXT_NOT_FOUND");
   }),
+}));
+
+vi.mock("@/app/home/_components/submission-banner", () => ({
+  SubmissionBanner: vi.fn(() => null),
 }));
 
 vi.mock("@/lib/services/auth-service", () => ({
@@ -23,6 +28,10 @@ vi.mock("@/lib/services/school-thesis-detail", () => ({
   getSchoolThesisById: vi.fn(),
 }));
 
+vi.mock("@/lib/services/school-thesis-upload-config", () => ({
+  isSchoolThesisUploadEnabled: vi.fn(),
+}));
+
 vi.mock("@/components/layout/thesis-detail-view", () => ({
   ThesisDetailView: vi.fn(() => null),
 }));
@@ -31,6 +40,7 @@ describe("SchoolThesisDetailsPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(isSchoolThesisBrowseEnabled).mockResolvedValue(true);
+    vi.mocked(isSchoolThesisUploadEnabled).mockResolvedValue(false);
     vi.mocked(getCurrentUser).mockResolvedValue({ data: null, error: null });
   });
 
@@ -64,7 +74,7 @@ describe("SchoolThesisDetailsPage", () => {
     expect(notFound).toHaveBeenCalledOnce();
   });
 
-  it("renders ThesisDetailView with safe returnTo and disabled unavailable sections", async () => {
+  it("renders ThesisDetailView with safe returnTo and Slice 2 available sections", async () => {
     const { ThesisDetailView } = await import("@/components/layout/thesis-detail-view");
     vi.mocked(getSchoolThesisById).mockResolvedValue({
       data: {
@@ -105,18 +115,23 @@ describe("SchoolThesisDetailsPage", () => {
       searchParams: Promise.resolve({ returnTo: "/home?q=alexandria-qa" }),
     });
 
-    expect(element.type).toBe(ThesisDetailView);
-    expect(element.props).toMatchObject({
+    const children = element.props.children as Array<{ type: unknown; props: Record<string, unknown> }>;
+    const detailElement = children.find((child) => child?.type === ThesisDetailView);
+    expect(detailElement?.props).toMatchObject({
       returnHref: "/home?q=alexandria-qa",
-      availableSections: { lessonsLearned: false, relatedTheses: false },
+      availableSections: { lessonsLearned: true, relatedTheses: false },
     });
 
     const unsafeReturnElement = await SchoolThesisDetailsPage({
       params: Promise.resolve({ thesisId: "1" }),
       searchParams: Promise.resolve({ returnTo: "//evil.example" }),
     });
-
-    expect(unsafeReturnElement.props).toMatchObject({
+    const unsafeChildren = unsafeReturnElement.props.children as Array<{
+      type: unknown;
+      props: Record<string, unknown>;
+    }>;
+    const unsafeDetail = unsafeChildren.find((child) => child?.type === ThesisDetailView);
+    expect(unsafeDetail?.props).toMatchObject({
       returnHref: "/home",
     });
   });

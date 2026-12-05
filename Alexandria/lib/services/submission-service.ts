@@ -17,6 +17,7 @@ import { isDepartment } from "../domain/departments";
 import { isSerializedResearchAreaIds } from "../domain/research-areas";
 
 import { getProgressRequirementErrors, isProjectProgress } from "../domain/progress-policy";
+import { getCurrentCalendarDate, isValidCalendarDate } from "../upload/submission-validation";
 
 
 import { err, makeError, normalizeServiceError, ok } from "./result";
@@ -34,9 +35,6 @@ import type {
   DbThesisFile,
   DbThesisTag,
 } from "./types";
-
-const APPLICATION_TIME_ZONE = "Asia/Manila";
-const ISO_CALENDAR_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 type OwnSubmissionRow = Pick<
   DbThesis,
@@ -63,39 +61,6 @@ type OwnSubmissionRow = Pick<
   thesis_tags: Pick<DbThesisTag, "tag">[];
   thesis_files: Pick<DbThesisFile, "is_primary">[] | null;
 };
-
-function getCurrentCalendarDate() {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: APPLICATION_TIME_ZONE,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(new Date());
-  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
-
-  return `${values.year}-${values.month}-${values.day}`;
-}
-
-function isValidCalendarDate(value: string) {
-  const match = ISO_CALENDAR_DATE.exec(value);
-  if (!match) {
-    return false;
-  }
-
-  const year = Number(match[1]);
-  const month = Number(match[2]);
-  const day = Number(match[3]);
-  const date = new Date(0);
-  date.setUTCHours(0, 0, 0, 0);
-  date.setUTCFullYear(year, month - 1, day);
-
-  return (
-    year >= 1 &&
-    date.getUTCFullYear() === year &&
-    date.getUTCMonth() === month - 1 &&
-    date.getUTCDate() === day
-  );
-}
 
 /**
  * Server service: getOwnSubmissions()

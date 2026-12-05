@@ -1,8 +1,10 @@
 import "server-only";
 
+import { createHash, randomUUID } from "node:crypto";
 import { constants } from "node:fs";
-import { lstat, open, realpath, type FileHandle } from "node:fs/promises";
+import { lstat, open, realpath, rename, unlink, type FileHandle } from "node:fs/promises";
 import path from "node:path";
+import { MAX_THESIS_PDF_BYTES } from "../upload/file-validation";
 
 const UUID_PDF_KEY_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.pdf$/;
@@ -30,7 +32,7 @@ export function isValidSchoolPdfStorageKey(storageKey: string): boolean {
   return UUID_PDF_KEY_PATTERN.test(storageKey);
 }
 
-async function resolveVerifiedPdfRoot(): Promise<string> {
+export async function resolveVerifiedPdfRoot(): Promise<string> {
   const configuredDir = process.env.DCISM_THESIS_PDF_DIR?.trim();
   if (!configuredDir || !path.isAbsolute(configuredDir)) {
     throw new SchoolPdfError(
@@ -152,7 +154,7 @@ export async function openVerifiedSchoolPdf(
   }
 
   const verifiedRoot = await resolveVerifiedPdfRoot();
-  const candidatePath = path.join(verifiedRoot, storageKey);
+  const candidatePath = path.join(/*turbopackIgnore: true*/ verifiedRoot, storageKey);
   if (path.dirname(candidatePath) !== verifiedRoot) {
     throw new SchoolPdfError("INVALID_KEY", "PDF path escapes the verified root.");
   }
@@ -205,5 +207,99 @@ export async function openVerifiedSchoolPdf(
       throw error;
     }
     throw new SchoolPdfError("IO_ERROR", "Referenced PDF file metadata could not be read.");
+  }
+}
+
+export type PromotedSchoolPdf = {
+  storageKey: string;
+  byteSize: number;
+  checksumSha256: string;
+};
+
+/**
+ * Write a validated PDF to a temporary file inside DCISM_THESIS_PDF_DIR, sync it,
+ * and atomically promote it to a new `<uuid>.pdf` storage key on the same filesystem.
+ */
+export async function stageAndPromoteSchoolPdf(file: File): Promise<PromotedSchoolPdf> {
+  const verifiedRoot = await resolveVerifiedPdfRoot();
+  const bytes = Buffer.from(await file.arrayBuffer());
+  if (bytes.byteLength === 0 || bytes.byteLength > MAX_THESIS_PDF_BYTES) {
+    throw new SchoolPdfError("INVALID_FILE", "Validated PDF size is out of range.");
+  }
+
+  const checksumSha256 = createHash("sha256").update(bytes).digest("hex");
+  const storageKey = `${randomUUID().toLowerCase()}.pdf`;
+  const tempPath = path.join(/*turbopackIgnore: true*/ verifiedRoot, `.tmp-${randomUUID().toLowerCase()}.pdf`);
+  const finalPath = path.join(/*turbopackIgnore: true*/ verifiedRoot, storageKey);
+
+  if (path.dirname(finalPath) !== verifiedRoot || !isValidSchoolPdfStorageKey(storageKey)) {
+    throw new SchoolPdfError("INVALID_KEY", "Generated PDF storage key is invalid.");
+  }
+
+  let handle: FileHandle | null = null;
+  try {
+    handle = await open(
+      tempPath,
+      constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL,
+      0o600,
+    );
+    let offset = 0;
+    while (offset < bytes.byteLength) {
+      const { bytesWritten } = await handle.write(bytes, offset, bytes.byteLength - offset, offset);
+      if (bytesWritten <= 0) {
+        throw new SchoolPdfError("IO_ERROR", "Incomplete write while staging PDF.");
+      }
+      offset += bytesWritten;
+    }
+    await handle.sync();
+    await handle.close();
+    handle = null;
+
+    await rename(tempPath, finalPath);
+    return {
+      storageKey,
+      byteSize: bytes.byteLength,
+      checksumSha256,
+    };
+  } catch (error) {
+    if (handle) {
+      await handle.close().catch(() => {});
+    }
+    await unlink(tempPath).catch(() => {});
+    if (error instanceof SchoolPdfError) {
+      throw error;
+    }
+    throw new SchoolPdfError("IO_ERROR", "The thesis PDF could not be stored.");
+  }
+}
+
+/**
+ * Remove only a specific validated `<uuid>.pdf` created by an unsuccessful attempt.
+ * Returns null on success (or if already absent), or a sanitized failure reason.
+ */
+export async function removePromotedSchoolPdf(storageKey: string): Promise<string | null> {
+  if (!isValidSchoolPdfStorageKey(storageKey)) {
+    return "INVALID_KEY";
+  }
+
+  try {
+    const verifiedRoot = await resolveVerifiedPdfRoot();
+    const candidatePath = path.join(/*turbopackIgnore: true*/ verifiedRoot, storageKey);
+    if (path.dirname(candidatePath) !== verifiedRoot) {
+      return "INVALID_KEY";
+    }
+
+    const entryStat = await lstat(candidatePath);
+    if (entryStat.isSymbolicLink() || !entryStat.isFile()) {
+      return "INVALID_FILE";
+    }
+    await unlink(candidatePath);
+    return null;
+  } catch (error) {
+    const code = getErrnoCode(error);
+    if (code === "ENOENT") {
+      return null;
+    }
+    return code ?? "CLEANUP_FAILED";
   }
 }

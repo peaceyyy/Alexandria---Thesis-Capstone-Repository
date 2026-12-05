@@ -30,6 +30,7 @@ type ThesesBrowserProps = {
   profileName: string | null;
   isMySubmissions: boolean;
   isScratchBrowse?: boolean;
+  isSchoolUploadEnabled?: boolean;
   flaggedSubmissionCount: number;
 };
 
@@ -53,6 +54,7 @@ function ThesesBrowserInner({
   profileName,
   isMySubmissions,
   isScratchBrowse = false,
+  isSchoolUploadEnabled = false,
   flaggedSubmissionCount,
 }: ThesesBrowserProps) {
   const { navigate, isPending } = useResultUpdate();
@@ -114,7 +116,12 @@ function ThesesBrowserInner({
 
   return (
     <div className="grid min-h-screen grid-cols-1 xl:h-screen xl:grid-cols-[auto_minmax(0,1fr)] motion-safe:xl:transition-[grid-template-columns] motion-safe:xl:duration-200">
-      <WorkspaceSidebar role={role} profileName={profileName} flaggedSubmissionCount={flaggedSubmissionCount} />
+      <WorkspaceSidebar
+        role={role}
+        profileName={profileName}
+        flaggedSubmissionCount={flaggedSubmissionCount}
+        isSchoolUploadEnabled={isSchoolUploadEnabled}
+      />
 
       <section className="px-4 pt-10 pb-8 sm:px-6 sm:pt-14 xl:overflow-y-auto xl:pl-8 xl:pr-4 xl:pt-16 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <div className="mx-auto w-full max-w-5xl">

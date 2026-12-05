@@ -1,0 +1,100 @@
+import Link from "next/link";
+import { notFound, redirect } from "next/navigation";
+import { FileText, Plus } from "lucide-react";
+import { WorkspaceSidebar } from "@/components/layout/workspace-sidebar";
+import { WorkflowStatus } from "@/components/ui/workflow-status";
+import { getCurrentUser } from "@/lib/services/auth-service";
+import { listOwnSchoolSubmissions } from "@/lib/services/school-submission-service";
+import { isSchoolThesisUploadEnabled } from "@/lib/services/school-thesis-upload-config";
+
+export const dynamic = "force-dynamic";
+
+export default async function SchoolSubmissionsPage() {
+  if (!(await isSchoolThesisUploadEnabled())) {
+    notFound();
+  }
+
+  const userResult = await getCurrentUser();
+  if (userResult.error || !userResult.data) {
+    redirect("/login");
+  }
+
+  const user = userResult.data;
+  const submissionsResult = await listOwnSchoolSubmissions();
+  const items = submissionsResult.data ?? [];
+
+  return (
+    <main className="min-h-screen bg-[var(--color-bg)] text-[var(--color-text)] xl:h-screen xl:overflow-hidden">
+      <div className="grid min-h-screen grid-cols-1 xl:h-screen xl:grid-cols-[auto_minmax(0,1fr)]">
+        <WorkspaceSidebar
+          role={user.role}
+          profileName={user.profile_name}
+          isSchoolUploadEnabled
+        />
+
+        <section className="px-4 pt-10 pb-8 sm:px-6 sm:pt-14 xl:overflow-y-auto xl:px-8 xl:pt-16">
+          <div className="mx-auto w-full max-w-4xl">
+            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--color-separator)] pb-4">
+              <div>
+                <h1 className="text-xl font-extrabold tracking-tight text-[var(--color-text)]">
+                  School Staging Submissions
+                </h1>
+                <p className="mt-1 text-sm text-[var(--color-text-muted)]">
+                  Records submitted directly to DCISM PostgreSQL and private staging PDF storage.
+                </p>
+              </div>
+              <Link
+                href="/school/upload"
+                className="inline-flex h-9 items-center gap-2 rounded-md bg-[var(--color-brand)] px-4 text-sm font-semibold text-white transition-colors hover:bg-[var(--color-brand-bright)]"
+              >
+                <Plus size={15} aria-hidden />
+                Submit to school
+              </Link>
+            </div>
+
+            {submissionsResult.error ? (
+              <div
+                role="alert"
+                className="mt-6 rounded-xl border border-[var(--color-separator)] bg-[var(--color-surface-alt)] p-6 text-sm text-[var(--color-text-muted)]"
+              >
+                {submissionsResult.error.message}
+              </div>
+            ) : items.length === 0 ? (
+              <div className="mt-6 flex flex-col items-center justify-center rounded-xl border border-[var(--color-separator)] bg-[var(--color-surface-alt)]/50 p-10 text-center">
+                <FileText size={32} className="mb-3 text-[var(--color-text-muted)]/60" aria-hidden />
+                <h2 className="text-base font-semibold text-[var(--color-text)]">
+                  No school submissions yet
+                </h2>
+                <p className="mt-1 max-w-sm text-sm text-[var(--color-text-muted)]">
+                  Submit a work-in-progress or completed thesis to store its record and PDF in DCISM staging.
+                </p>
+              </div>
+            ) : (
+              <div className="mt-6 divide-y divide-[var(--color-separator)] rounded-xl border border-[var(--color-separator)] bg-[var(--color-surface)]">
+                {items.map((item) => (
+                  <Link
+                    key={item.id}
+                    href={`/school/theses/${item.id}`}
+                    className="flex flex-wrap items-center justify-between gap-4 px-5 py-4 transition-colors hover:bg-[var(--color-text)]/[0.03]"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <h2 className="truncate text-base font-bold text-[var(--color-text)]">
+                        {item.title}
+                      </h2>
+                      <p className="mt-1 text-xs text-[var(--color-text-muted)]">
+                        {item.department} · {item.studyType === "capstone" ? "Capstone" : "Thesis"} ·{" "}
+                        {item.projectProgress === "completed" ? "Completed" : "Work in progress"} ·{" "}
+                        {item.year} · {item.hasPrimaryPdf ? "PDF attached" : "No PDF"}
+                      </p>
+                    </div>
+                    <WorkflowStatus status={item.reviewStatus} size="compact" emphasis="quiet" />
+                  </Link>
+                ))}
+              </div>
+            )}
+          </div>
+        </section>
+      </div>
+    </main>
+  );
+}

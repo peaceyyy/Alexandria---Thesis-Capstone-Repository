@@ -1,7 +1,10 @@
+import { Suspense } from "react";
 import { notFound } from "next/navigation";
+import { SubmissionBanner } from "@/app/home/_components/submission-banner";
 import { getCurrentUser } from "@/lib/services/auth-service";
 import { isSchoolThesisBrowseEnabled } from "@/lib/services/school-thesis-browse";
 import { getSchoolThesisById } from "@/lib/services/school-thesis-detail";
+import { isSchoolThesisUploadEnabled } from "@/lib/services/school-thesis-upload-config";
 import { getSafeReturnHref } from "@/lib/navigation/return-href";
 import { ThesisDetailView } from "@/components/layout/thesis-detail-view";
 
@@ -24,9 +27,10 @@ export default async function SchoolThesisDetailsPage({
     notFound();
   }
 
-  const [userResult, thesisResult] = await Promise.all([
+  const [userResult, thesisResult, isSchoolUploadEnabled] = await Promise.all([
     getCurrentUser(),
     getSchoolThesisById(id),
+    isSchoolThesisUploadEnabled(),
   ]);
 
   if (thesisResult.error) {
@@ -48,13 +52,19 @@ export default async function SchoolThesisDetailsPage({
   const returnHref = getSafeReturnHref(query.returnTo) ?? "/home";
 
   return (
-    <ThesisDetailView
-      thesis={thesis}
-      role={userResult.data?.role ?? null}
-      profileName={userResult.data?.profile_name}
-      returnHref={returnHref}
-      isOwnSubmission={Boolean(userResult.data?.id) && thesis.submittedByUserId === userResult.data?.id}
-      availableSections={{ lessonsLearned: false, relatedTheses: false }}
-    />
+    <>
+      <Suspense fallback={null}>
+        <SubmissionBanner />
+      </Suspense>
+      <ThesisDetailView
+        thesis={thesis}
+        role={userResult.data?.role ?? null}
+        profileName={userResult.data?.profile_name}
+        returnHref={returnHref}
+        isOwnSubmission={Boolean(userResult.data?.id) && thesis.submittedByUserId === userResult.data?.id}
+        availableSections={{ lessonsLearned: true, relatedTheses: false }}
+        isSchoolUploadEnabled={isSchoolUploadEnabled}
+      />
+    </>
   );
 }

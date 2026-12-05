@@ -35,7 +35,10 @@ function makeSchoolRow(overrides: Record<string, unknown> = {}) {
     proposal_approved_on: "2024-01-15",
     publication_date: "2024-06-15",
     publication_link: "https://example.invalid/alexandria-qa/completed",
+    deployment_link: null,
     conference: "Synthetic QA venue",
+    recommendations: null,
+    lessons_learned: null,
     submitted_by_user_id: "owner-1",
     has_primary_file: true,
     thesis_authors: [

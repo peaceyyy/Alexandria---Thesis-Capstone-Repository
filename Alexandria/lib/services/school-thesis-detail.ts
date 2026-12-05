@@ -26,7 +26,10 @@ type SchoolDetailRow = {
   proposal_approved_on: string | null;
   publication_date: string | null;
   publication_link: string | null;
+  deployment_link: string | null;
   conference: string | null;
+  recommendations: string | null;
+  lessons_learned: string | null;
   submitted_by_user_id: string | null;
   has_primary_file: boolean;
   thesis_authors: ThesisAuthor[] | null;
@@ -88,7 +91,10 @@ export async function getSchoolThesisById(
             t.proposal_approved_on::text AS proposal_approved_on,
             t.publication_date::text AS publication_date,
             t.publication_link,
+            t.deployment_link,
             t.conference,
+            t.recommendations,
+            t.lessons_learned,
             t.submitted_by_user_id,
             EXISTS (
               SELECT 1
@@ -153,10 +159,10 @@ export async function getSchoolThesisById(
       research_area: row.research_area ?? null,
       publication_date: row.publication_date ?? null,
       publication_link: row.publication_link ?? null,
-      deployment_link: null,
+      deployment_link: row.deployment_link ?? null,
       conference: row.conference ?? null,
-      recommendations: null,
-      lessons_learned: null,
+      recommendations: row.recommendations ?? null,
+      lessons_learned: row.lessons_learned ?? null,
       reviewStatus: row.review_status,
       submittedByUserId: row.submitted_by_user_id,
       authors: row.thesis_authors ?? [],

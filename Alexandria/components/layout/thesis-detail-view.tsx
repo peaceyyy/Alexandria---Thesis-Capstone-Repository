@@ -19,6 +19,7 @@ type ThesisDetailViewProps = {
     relatedTheses?: boolean;
   };
   relatedHrefBase?: string;
+  isSchoolUploadEnabled?: boolean;
 };
 
 function splitList(value: string | null) {
@@ -40,6 +41,7 @@ export function ThesisDetailView({
   isOwnSubmission = false,
   availableSections,
   relatedHrefBase = "/theses",
+  isSchoolUploadEnabled = false,
 }: ThesisDetailViewProps) {
   const showLessons = availableSections?.lessonsLearned ?? true;
   const showRelated = availableSections?.relatedTheses ?? true;
@@ -61,7 +63,11 @@ export function ThesisDetailView({
             : "xl:grid-cols-[auto_minmax(0,1fr)]"
         }`}
       >
-        <WorkspaceSidebar role={role} profileName={profileName} />
+        <WorkspaceSidebar
+          role={role}
+          profileName={profileName}
+          isSchoolUploadEnabled={isSchoolUploadEnabled}
+        />
 
         <section
           className={`px-4 py-5 sm:px-6 xl:overflow-y-auto xl:px-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
