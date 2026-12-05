@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useState } from "react";
+import { useState } from "react";
 import { LayoutGrid, List, Loader2, Search, SlidersHorizontal } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
@@ -341,9 +341,7 @@ function ThesesBrowserInner({
               );
 
               const card = viewMode === "comfortable" ? (
-                <article className={`group flex h-full flex-col overflow-hidden rounded-xl border border-[var(--color-separator)] bg-[var(--color-text)]/[0.03] ${
-                  isScratchBrowse ? "" : "transition hover:-translate-y-0.5 hover:border-[var(--color-text)]/20 hover:bg-[var(--color-text)]/[0.04]"
-                }`}>
+                <article className="group flex h-full flex-col overflow-hidden rounded-xl border border-[var(--color-separator)] bg-[var(--color-text)]/[0.03] transition hover:-translate-y-0.5 hover:border-[var(--color-text)]/20 hover:bg-[var(--color-text)]/[0.04]">
                   {/* Thumbnail */}
                   <div className="flex-shrink-0 overflow-hidden border-b border-[var(--color-separator)]">
                     {/* Branded placeholder shown until real thumbnail is available */}
@@ -383,7 +381,7 @@ function ThesesBrowserInner({
                   </div>
                 </article>
               ) : (
-                <article className={`group px-3 py-4 ${isScratchBrowse ? "" : "transition-colors hover:bg-[var(--color-text)]/[0.025]"}`}>
+                <article className="group px-3 py-4 transition-colors hover:bg-[var(--color-text)]/[0.025]">
                   <div className="flex items-start gap-3">
                     <div className="min-w-0 flex-1">
                       <div className="flex items-start justify-between gap-2">
@@ -420,8 +418,18 @@ function ThesesBrowserInner({
                 </article>
               );
 
-              // Scratch IDs can overlap with records in Supabase.
-              if (isScratchBrowse) return <Fragment key={item.id}>{card}</Fragment>;
+              // Keep school and Supabase record routes separate because numeric IDs can overlap.
+              if (isScratchBrowse) {
+                return (
+                  <Link
+                    key={item.id}
+                    href={`/school/theses/${item.id}?returnTo=${encodeURIComponent(currentBrowseHref)}`}
+                    className={viewMode === "comfortable" ? "block h-full" : "block"}
+                  >
+                    {card}
+                  </Link>
+                );
+              }
 
               return item.reviewStatus === "flagged" ? (
                 <Link

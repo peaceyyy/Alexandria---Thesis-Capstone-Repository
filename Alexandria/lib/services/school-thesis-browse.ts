@@ -17,7 +17,7 @@ export const isSchoolThesisBrowseEnabled = cache(async () => {
 
 let pool: ReturnType<typeof postgres> | undefined;
 
-function getSchoolPool() {
+export function getSchoolPool() {
   if (pool) return pool;
 
   const database = process.env.DCISM_POSTGRES_BROWSE_DATABASE;

@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getCurrentUser } from "@/lib/services/auth-service";
 import { getThesisAccess, type ThesisAccessRecord } from "@/lib/auth/thesis-access";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { safePdfName } from "@/lib/upload/pdf-filename";
 
 const THESIS_FILES_BUCKET = "thesis_files_bucket";
 const SIGNED_URL_TTL_SECONDS = 60;
@@ -14,17 +15,6 @@ type ThesisAccessRow = ThesisAccessRecord & {
   id: number;
   title: string;
 };
-
-function safePdfName(title: string) {
-  const normalizedTitle = title
-    .normalize("NFKD")
-    .replace(/[^\w\s-]/g, "")
-    .trim()
-    .replace(/\s+/g, "-")
-    .slice(0, 100);
-
-  return `${normalizedTitle || "thesis"}.pdf`;
-}
 
 export async function GET(
   request: NextRequest,
