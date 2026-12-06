@@ -1,6 +1,6 @@
 # DCISM PostgreSQL connection and import preflight
 
-**Ready to implement the first browse slice. Dedicated browse login pending for staging deployment.**
+**Alexandria `3d3b2c07` is serving staging on DCISM. Live fixture reads, guest browse, the moderator WIP filter, and Supabase sign-in passed. Ordinary-member browse and restart after SSH logout are pending.**
 
 ## Source inventory
 
@@ -80,13 +80,13 @@ BUN
 
 ## Inventory the scratch database
 
-The owner ran the [read-only school catalog query](../sql/checks/preflight/school-postgres-scratch-inventory.sql) in Adminer. It returned `t` for use of `public`, creation in `public`, and creation of a separate schema. The `public_relations` and `auth_storage_schemas` arrays were empty. Only `plpgsql` was listed as installed.
+The owner ran the [read-only school catalog query](../sql/checks/school-postgres/preflight/school-postgres-scratch-inventory.sql) in Adminer. It returned `t` for use of `public`, creation in `public`, and creation of a separate schema. The `public_relations` and `auth_storage_schemas` arrays were empty. Only `plpgsql` was listed as installed.
 
 ## Review the first browse schema
 
 The [schema change](../sql/changes/school-postgres-scratch-browse.sql) creates three empty tables under a separate `alexandria_scratch` schema. Their columns and relationships cover the application's browse cards, including author and tag filters. The draft uses built-in PostgreSQL features, revokes `PUBLIC` access, and leaves the existing `public` schema unchanged. Viewer authorization, profile ownership, file storage, and the full submission rules belong to later integration steps.
 
-After approving the SQL, select the confirmed scratch database in Adminer and run the schema change as one block. Then run the [separate read-only postflight](../sql/checks/school-postgres-scratch-browse-postflight.sql). Expect zero rows in each table, two validated foreign keys, and zero grants to `PUBLIC` on the scratch schema. A successful postflight establishes the schema and its initial state. Guest and member checks need an application path and ordinary sessions.
+After approving the SQL, select the confirmed scratch database in Adminer and run the schema change as one block. Then run the [separate read-only postflight](../sql/checks/school-postgres/postflight/school-postgres-scratch-browse-postflight.sql). Expect zero rows in each table, two validated foreign keys, and zero grants to `PUBLIC` on the scratch schema. A successful postflight establishes the schema and its initial state. Guest and member checks need an application path and ordinary sessions.
 
 **Observed in Adminer:** The owner applied the browse schema and the postflight returned zero rows in each table, two validated foreign keys, and zero `PUBLIC` schema grants.
 
@@ -109,26 +109,26 @@ The owner approved importing the existing profiles into the school scratch datab
 
 The scratch copy contains the Supabase user UUID, role at export, and active status at export. Keep Supabase Auth and its authoritative app profile in use during this stage. The scratch links support identity matching and reconciliation. They cannot create a login or grant access. Email, name, student number, password hashes, and tokens stay in the source.
 
-1. Review the [profile links table SQL](../sql/changes/school-postgres-scratch-profile-links.sql). In **DCISM Adminer**, select the same scratch database and apply this block. Run the [read-only count check](../sql/checks/school-postgres-scratch-profile-links-postflight.sql). All results should be zero.
-2. In the **Alexandria Supabase SQL Editor**, run the [read-only export query](../sql/checks/preflight/supabase-profile-link-export.sql). Copy only the value in `school_import_sql`. A NULL result means the source no longer matches the approved four-profile inventory. Stop and recheck the counts in that case.
-3. Paste the generated SQL into **DCISM Adminer**, on the same scratch database. Review and run it as one block. It requires an empty destination table and will not overwrite rows. Then run the same [read-only count check](../sql/checks/school-postgres-scratch-profile-links-postflight.sql). Expect `4` links, `1` active member, `2` active moderators, `1` active admin, and `0` inactive links. Share only those totals.
+1. Review the [profile links table SQL](../sql/changes/school-postgres-scratch-profile-links.sql). In **DCISM Adminer**, select the same scratch database and apply this block. Run the [read-only count check](../sql/checks/school-postgres/postflight/school-postgres-scratch-profile-links-postflight.sql). All results should be zero.
+2. In the **Alexandria Supabase SQL Editor**, run the [read-only export query](../sql/checks/supabase/preflight/supabase-profile-link-export.sql). Copy only the value in `school_import_sql`. A NULL result means the source no longer matches the approved four-profile inventory. Stop and recheck the counts in that case.
+3. Paste the generated SQL into **DCISM Adminer**, on the same scratch database. Review and run it as one block. It requires an empty destination table and will not overwrite rows. Then run the same [read-only count check](../sql/checks/school-postgres/postflight/school-postgres-scratch-profile-links-postflight.sql). Expect `4` links, `1` active member, `2` active moderators, `1` active admin, and `0` inactive links. Share only those totals.
 
 **Observed in Adminer:** The owner reported `4 / 1 / 2 / 1 / 0` for the five counts above. The scratch import postflight passed. Login and authorization continue to depend on the current Supabase session and profile.
 
 ## Connect a staging backend to scratch
 
-1. In **DCISM Adminer**, select the same scratch database and run the [read-only grant preflight](../sql/checks/preflight/school-postgres-scratch-browse-login.sql). The current owner can apply the follow-up grant if both grant checks return true. Role creation is a separate campus provisioning decision, even if PostgreSQL reports that the account can create cluster roles.
+1. In **DCISM Adminer**, select the same scratch database and run the [read-only grant preflight](../sql/checks/school-postgres/preflight/school-postgres-scratch-browse-login.sql). The current owner can apply the follow-up grant if both grant checks return true. Role creation is a separate campus provisioning decision, even if PostgreSQL reports that the account can create cluster roles.
 2. Ask DCISM for a separate staging database login that can connect only where campus policy allows and has no ownership or administrative powers. Confirm the exact role name and whether the staging service can run on the school host. For a direct connection from Coolify, ask DCISM for the approved private hostname, port, and TLS requirements. The existing `localhost:5432` proof was run on the school server.
 3. Once the role and route are confirmed, review the [draft scratch grants](../sql/school-postgres/grant-scratch-browse-login.sql). Replace the placeholder with the approved login. Run it as the schema owner through Adminer. It grants schema usage and read access to the three browse tables. Do not use the schema owner or give the browse login access to `profile_links`.
-4. Run the [role postflight](../sql/checks/postflight/school-postgres-scratch-browse-login.sql) with the same login name. Expect `t / t / t / t / f / f / f`. Stop if it has write access or access to profile links. Then use the dedicated login to run a read-only connection probe from the *actual staging runtime*. If the role grant needs to be reversed, revoke its `SELECT` grants on the three named tables and its `USAGE` on `alexandria_scratch`, and rerun the privilege check. Preserve the role itself and all existing rows.
+4. Run the [role postflight](../sql/checks/school-postgres/postflight/school-postgres-scratch-browse-login.sql) with the same login name. Expect `t / t / t / t / f / f / f`. Stop if it has write access or access to profile links. Then use the dedicated login to run a read-only connection probe from the *actual staging runtime*. If the role grant needs to be reversed, revoke its `SELECT` grants on the three named tables and its `USAGE` on `alexandria_scratch`, and rerun the privilege check. Preserve the role itself and all existing rows.
 
 Put the school connection secret only in the server process that talks to PostgreSQL. If using a school HTTPS service, that process uses `localhost:5432` and Coolify receives the service URL. If using a campus-approved direct route, Coolify uses the private database host and campus TLS settings. Confirm the route before changing deployment settings. Keep the Supabase URL, Auth, and Storage configuration in place during this slice.
 
 The current browse service calls Supabase PostgREST. A separate app change must route one staging browse query to school PostgreSQL or the school API. Resolve the viewer through the trusted Supabase session and current active profile, and apply visibility before filters and counts. The browse login is a server credential. PostgreSQL grants alone do not establish guest or member access.
 
-**Observed in Adminer:** The owner reported `t / f / t / t` for ownership, cluster role creation, schema usage grant, and browse SELECT grant. DCISM needs to provision the separate login. The scratch schema owner can then apply the narrow grants.
+**Observed in Adminer:** The owner reported `t / f / t / t` for ownership, cluster role creation, schema usage grant, and browse SELECT grant. A separate PostgreSQL login is required. The scratch schema owner can apply the narrow grants once that login is qualified.
 
-The DCISM database panel showed no control to create a second login. Ask DCISM to provision a dedicated non-owner login with `CONNECT` on the existing Alexandria scratch database, accessible from the school's app runtime. The schema owner will apply the reviewed grants. After the grants and catalog postflight, authenticate with that login and run the [read-only runtime check](../sql/checks/postflight/school-postgres-scratch-browse-runtime.sql) from the school Bun process. Expect both role checks true, zero rows in each browse table before seeding, and `can_read_profile_links = false`. Report only counts and booleans.
+The DCISM database panel had no separate login control. The self-service route below uses the login assigned to a second database. After the grants and catalog postflight, authenticate with the qualified login and run the [read-only query](../sql/checks/school-postgres/postflight/school-postgres-scratch-browse-runtime.sql) in `psql` from the DCISM SSH session. With the current fixtures, expect both role checks true, six rows in each browse table, and `can_read_profile_links = false`. Report only counts and booleans. This confirms reads through the login from the school host. The staging app must still prove that it uses the credential and applies the expected visibility rules.
 
 The follow-up SSH check confirmed that the existing school login can read all three tables. It also confirmed that this login can create schema objects and write records. Use it for manual checks and grants only. The first browse adapter can be implemented and reviewed while the dedicated staging login is being arranged.
 
@@ -136,15 +136,30 @@ The follow-up SSH check confirmed that the existing school login can read all th
 
 Use a login provisioned by DCISM for the scratch staging app. If the school panel provides a second PostgreSQL database with its own login, reuse that login for this target only if DCISM permits it to connect to the existing scratch database. Creating a second database alone does not prove that its login can access this one. The current account cannot create cluster roles.
 
-1. In the existing scratch database, run the [candidate login preflight](../sql/checks/preflight/school-postgres-scratch-browse-login-candidate.sql), replacing the placeholder with the approved login name. Expect `t / t / t / f / f / f / f / f`. Report only the booleans. If the candidate is missing, cannot connect, has elevated rights, or can already read the profile links, resolve that before applying a grant.
-2. From the school shell, sign in to the same scratch database as that login and run `SELECT 1`. Use the Bun probe above with the new login, or `psql -X -h localhost -p 5432 -U '<approved-browse-login>' -d '<scratch-db-name>' -W -c 'SELECT 1;'`. This proves the actual campus connection policy, which the catalog `CONNECT` check alone cannot establish.
+For the self-service route, create a second, empty PostgreSQL database in the DCISM panel if a slot is available. Keep the existing scratch database as the destination. In your existing SSH session, try the empty database's assigned PostgreSQL username and password against the scratch database. Use the panel's full assigned username in the command. `-W` prompts for the password locally.
+
+```bash
+psql -X -h localhost -p 5432 -U '<new-panel-postgresql-username>' \
+  -d '<existing-alexandria-scratch-database>' -W -v ON_ERROR_STOP=1 -c 'SELECT 1 AS ok;'
+```
+
+An `ok` value of `1` confirms that this login can reach the existing scratch database from the school host. Continue with the candidate privilege check below before granting browse access. If the panel has no available slot or the connection fails, record the panel message or PostgreSQL error without credentials. A catalog `CONNECT` result and the server's authentication rules are separate checks. [PostgreSQL client authentication](https://www.postgresql.org/docs/17/auth-pg-hba-conf.html) · [PostgreSQL privileges](https://www.postgresql.org/docs/17/ddl-priv.html).
+
+1. In the existing scratch database, run the [candidate login preflight](../sql/checks/school-postgres/preflight/school-postgres-scratch-browse-login-candidate.sql), replacing the placeholder with the approved login name. Expect `t / t / t / f / f / f / f / f`. Report only the booleans. If the candidate is missing, cannot connect, has elevated rights, or can already read the profile links, resolve that before applying a grant.
+2. Confirm that `SELECT 1` succeeded from the school shell using the same login. Use the command above or the Bun probe if `psql` is unavailable.
 3. Use the reviewed grant and postflight from the preceding section, then confirm read access from the staging runtime. Keep the browse credential in staging server configuration. The database work can proceed independently of the application adapter.
 
 **Observed 2026-12-04:** The supplied candidate exists, has catalog login and connection privileges, and has no reported cluster admin flags. The candidate owns or is a member of an owner role and can create objects in `alexandria_scratch`. The write and profile access fields were blank in the pasted output. The reported ownership and creation privileges already disqualify this candidate from the dedicated browse role.
 
+**Observed 2026-12-05:** The owner ran `SELECT 1 AS ok` over SSH with the login assigned to the new empty PostgreSQL database. It returned `1` against the existing Alexandria scratch database on `localhost:5432`. The Adminer candidate preflight returned `t / t / t / f / f / f / f / f`.
+
+**Grant postflight:** The owner reported `t / t / t / t / f / f / f`. The login can connect, use `alexandria_scratch`, and read all three browse tables. The catalog showed no scratch create or browse write privileges and no access to `profile_links`.
+
+**DCISM shell postflight:** The owner reported `t / t / 6 / 6 / 6 / f` when connecting with the dedicated login. The connection ran as that non-owner role, read six rows from each browse table, and had no read access to `profile_links`. This completes the database checks for staging configuration. The full Next.js app and its Supabase sessions still need verification.
+
 ### Rehearse without campus provisioning
 
-The owner asked to proceed without assuming DCISM support can issue a login. In **DCISM Adminer**, use the existing database owner to run the [read-only synthetic browse preview](../sql/checks/preflight/school-postgres-synthetic-browse-preview.sql). The six fixture rows exist only inside the SELECT. Expect one completed result for the guest and inactive profile case. Expect two for the active member, with the WIP card first at page size one. This checks the intended ordering and scope on the school engine. The app adapter, Supabase session, and real reads from the scratch tables still need verification.
+The owner asked to proceed without assuming DCISM support can issue a login. In **DCISM Adminer**, use the existing database owner to run the [read-only synthetic browse preview](../sql/checks/school-postgres/preflight/school-postgres-synthetic-browse-preview.sql). The six fixture rows exist only inside the SELECT. Expect one completed result for the guest and inactive profile case. Expect two for the active member, with the WIP card first at page size one. This checks the intended ordering and scope on the school engine. The app adapter, Supabase session, and real reads from the scratch tables still need verification.
 
 **Observed 2026-12-04:** Adminer returned guest `1`, active member `2`, and inactive or missing profile `1`. The active member saw WIP first and the completed record second. Guest and inactive viewers saw only the completed tag and year. This was a SQL rehearsal with inline data and simulated viewer scope. No fixture rows were written.
 
@@ -154,13 +169,25 @@ If a separate login is unavailable, continue with manual school SQL and review t
 
 ### Test the real scratch tables through SSH
 
-Docker is optional. For the next PostgreSQL check, connect from the school shell to the scratch database with your existing manual account. Run the [read-only browse query](../sql/checks/school-postgres-scratch-browse-query-smoke.sql) by pasting it into `psql`. Adminer can run the same block.
+Docker is optional. For the next PostgreSQL check, connect from the school shell to the scratch database with your existing manual account. Run the [read-only browse query](../sql/checks/school-postgres/postflight/school-postgres-scratch-browse-query-smoke.sql) by pasting it into `psql`. Adminer can run the same block.
 
 ```bash
 psql -X -h localhost -p 5432 -U '<postgresql-username>' -d '<scratch-db-name>' -W -v ON_ERROR_STOP=1
 ```
 
 The check mirrors the unfiltered browse scope and ordering, reads the three actual scratch tables, and returns counts. Before fixture approval and loading, an empty scratch database should show zero results for both viewers. Then the same check should show one guest result and two active member results. It does not verify Supabase sessions or the application's PostgreSQL driver.
+
+**Observed 2026-12-04:** Both scopes returned `0 / f / 0 / 0` for visible total, first page present, first page author count, and first page tag count. The query reached the school browse tables with no visible cards. This was the empty baseline.
+
+### Load the synthetic browse fixtures after review
+
+Review the [draft six-record seed](../sql/school-postgres/seed-scratch-browse-fixtures.sql) against the fixture table above. It requires all three browse tables to be empty. It inserts one synthetic contributor and one exclusive tag per card. It neither imports profiles nor creates assets. If approved, apply it manually to the confirmed DCISM scratch database in one block.
+
+In a separate query, run the [fixture postflight](../sql/checks/school-postgres/postflight/school-postgres-scratch-browse-fixtures.sql) and check the six titles, states, and tags. Rerun the [ordinary browse SQL probe](../sql/checks/school-postgres/postflight/school-postgres-scratch-browse-query-smoke.sql) for the simulated guest and member scopes. Expect `1 / t / 1 / 1` and `2 / t / 1 / 1`, respectively. Track the fixture records for any later cleanup. The Migration Backend conversation owns application implementation and verification.
+
+**Observed 2026-12-04:** Adminer reported `6 / 6 / 6` for inserted theses, authors, and tags. The read-only postflight showed all six expected titles and states, with one author per record. The pasted cell for the unclassified tag was clipped, so the full spelling of that tag was not confirmed from the output.
+
+**Browse probe with stored fixtures:** The owner reported `1 / t / 1 / 1` for the guest and `2 / t / 1 / 1` for the active member. Both match the expected total and the first-page author and tag counts. The query ran on the stored scratch fixtures with simulated viewer scopes. The open checks are read access through the dedicated login, the app adapter, and ordinary Supabase sessions on staging.
 
 Alexandria's Next.js server can query PostgreSQL directly when it runs on DCISM, using the reviewed server adapter and a dedicated browse role. The browser calls the app over HTTPS. The DCISM service holds the database credential, resolves the current Supabase session, and applies visibility before returning results. A local SSH tunnel is useful for development and diagnostics if the school permits it. It does not grant database privileges or replace a supported route for a hosted app.
 
@@ -185,13 +212,38 @@ The owner reported these results from disposable probes on the DCISM Custom app:
 | Check | Reported result |
 | --- | --- |
 | Apache HTTPS proxy | [Alexandria staging](https://alexandria-staging.dcism.org/) returned the expected message from Bun listening at `127.0.0.1:20348`. |
+| Original `Host` header | The owner reported `{"host":"alexandria-staging.dcism.org","preserved":true}` from the disposable Bun probe through staging HTTPS. The value matches the browse adapter's hostname requirement. |
 | Dynamic Next.js route | Bun `1.4.2`, Next.js `16.2.9`, React and React DOM `19.2.4`. A production build marked `/` dynamic and the server-rendered page loaded over staging HTTPS on port `20348`. |
-| Full Alexandria and process lifecycle | Pending. The disposable route did not exercise Alexandria's browse, authentication, or private files, or prove restart after logout or reboot. |
 
-1. Implement and review one opt-in browse operation on `school-postgres-migration`. The existing `getTheses` service still reads Supabase PostgREST. Keep Supabase sign-in and the current app profile authoritative. Preserve the browse response and apply visibility before filtering, exact counts, sorting, and paging. Scratch IDs should not link to existing Supabase detail or file routes during this slice.
-2. In parallel, obtain the dedicated PostgreSQL login and complete the grants, catalog postflight, and runtime check above. Confirm DCISM's supported way to restart the app after logout or reboot.
-3. Prepare a reviewed staging build from `school-postgres-migration` with server-only connection settings for the dedicated login. Before transferring it, record the exact reviewed version and choose a private staging remote or a reviewed source bundle.
-4. After approval of the six synthetic fixture rows, compare the staging query under an ordinary guest and an active member session. Expect one completed record for the guest and two records for the member. Keep code review and verification approval separate from fixture writes.
+1. Review the opt-in browse adapter on `school-postgres-migration` in Migration Backend. The adapter uses the current Supabase profile for viewer scope. The default `getTheses` path uses Supabase PostgREST. Migration Backend reported that the adapter is ready for review. After reviewing it, use `Human review approved; run verification.` in that conversation to authorize its checks.
+2. Prepare a reviewed staging build from `school-postgres-migration` with server-only connection settings for the dedicated login. Before transferring it, record the exact reviewed version and choose a private staging remote or a reviewed source bundle.
+3. After deployment approval, stop the disposable probe if it is still running and start the staging build on `127.0.0.1:20348`. Confirm the supported restart procedure before leaving staging running unattended.
+
+Use the original scratch database as `DCISM_POSTGRES_BROWSE_DATABASE` and the dedicated read-only login as `DCISM_POSTGRES_BROWSE_USER`. Set `DCISM_POSTGRES_BROWSE_PASSWORD` only in the staging server environment. Keep `DCISM_POSTGRES_BROWSE_ENABLED` off until the approved staging deployment is ready to exercise browse. The server uses `localhost:5432` and the existing Supabase configuration for authentication and profiles.
+
+### Check browse with real sessions
+
+Once the approved staging build is serving the school browse adapter, open [the fixture search](https://alexandria-staging.dcism.org/home?q=alexandria-qa) manually in each session. The six synthetic fixtures are already in the scratch database.
+
+| Session | Fixture search | [Search with the `qa-wip` tag](https://alexandria-staging.dcism.org/home?q=alexandria-qa&tag=qa-wip) |
+| --- | --- | --- |
+| Signed-out guest | One card, `alexandria-qa Completed` (`qa-completed`). | Zero cards and no load error. |
+| Signed in as an active member | Two cards in order, `alexandria-qa Member WIP` (`qa-wip`) and `alexandria-qa Completed` (`qa-completed`). | One card, `alexandria-qa Member WIP`. |
+
+Check that each visible card shows its synthetic author and tag. Report the result titles and counts for each session, or the load error shown. These checks establish the staging browse flow through the database adapter and ordinary Supabase sessions. Record the results here after the manual run.
+
+**Observed on DCISM staging:** Alexandria at commit `3d3b2c07` built and started on Bun 1.4.2 at `127.0.0.1:20348`. The owner checked browse through staging HTTPS with the dedicated read-only login and Supabase sessions.
+
+| Session and check | Observed result |
+| --- | --- |
+| Guest, fixture search | One card, `alexandria-qa Completed`, with its synthetic author and `qa-completed` tag. HTTP 200 with no load error. |
+| Guest, `qa-wip` filter | Zero cards. HTTP 200 with no load error. |
+| Signed in, general browse | Two cards in order, `alexandria-qa Member WIP` and `alexandria-qa Completed`, with their synthetic authors and tags. The owner also reported successful admin sign-in. |
+| Moderator, `qa-wip` filter | One card, `alexandria-qa Member WIP`, with its synthetic author and `qa-wip` tag. |
+| Ordinary member, both searches | Explicit role and results pending. |
+| Staging restart after SSH logout | Pending. The successful browse run establishes that staging served requests during the test session. |
+
+These checks confirm the application's live read path to DCISM scratch PostgreSQL. Process supervision after logout or reboot, thesis details, PDF and cover delivery, and submission and review still need their own checks.
 
 ## Email and private files
 
@@ -209,7 +261,7 @@ A web hosting move can keep the existing sender if the verified sending domain a
 | --- | --- |
 | Existing sign-in | The owner reported completing the dashboard setup. Manually sign in and out of the current Coolify app with an existing approved profile. Refresh once after signing in to confirm the session persists. Record the expected role and outcome. |
 | Email delivery and confirmation | Use an approved test inbox in staging. The confirmation message should arrive from the configured sender, the link should land on the expected app host, and the confirmed account should be able to sign in. Existing confirmed profiles can verify sign-in. They do not exercise receipt of a new confirmation email. Automatic session creation follows the deployed callback implementation. |
-| Scratch browse behavior | Connectivity, browse tables, and the profile link postflight passed. Approve and load the six synthetic fixtures listed above. Verify scoped rows, tags, years, ordering, and totals before paging. An Adminer check can show SQL results. Ordinary sessions are required to establish application access rules. |
-| End-to-end school staging | Connect one staging browse path to the scratch database through the approved hosting route. Run the same guest and active member cases there. Submission, staff review, and private file delivery follow after their contracts are implemented. |
+| Scratch browse behavior | The stored fixture query passed with one guest result and two active member results. Both first cards had one author and one tag. Ordinary sessions are required to establish application access rules. |
+| End-to-end school staging | The live browse adapter read the scratch fixtures through the dedicated login. Guest and moderator results are recorded above. Complete the ordinary-member searches and confirm staging can restart after SSH logout. |
 
 See the [database migration plan](school-postgres-data-migration-plan.md) for the approved access behavior and later cutover sequence.

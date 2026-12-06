@@ -14,8 +14,10 @@ database objects.
 | Location | Meaning | May be run as a fresh setup? |
 | --- | --- | --- |
 | `changes/` | Reviewed, manually applied change sets from the project's existing history. | No. Read the file's preconditions and run a matching preflight first. |
-| `checks/preflight/` | Read-only queries that establish the required live baseline. | Yes; read-only only. |
-| `checks/postflight/` | Read-only queries that verify a named historical change set. | Yes; read-only only. |
+| `checks/supabase/preflight/` | Read-only Supabase queries that establish a required live baseline or export. | Yes; read-only only. |
+| `checks/supabase/postflight/` | Read-only Supabase queries that verify a named historical change set. | Yes; read-only only. |
+| `checks/school-postgres/preflight/` | Read-only DCISM PostgreSQL queries run before scratch schema or grant changes. | Yes; read-only only. |
+| `checks/school-postgres/postflight/` | Read-only DCISM PostgreSQL queries that verify scratch schema, fixtures, or grants. | Yes; read-only only. |
 | `school-postgres/` | Reviewed manual SQL for the isolated DCISM PostgreSQL rehearsal, with paired checks. | No. Use only on the named scratch target after review. |
 | `archive/snapshots/` | Schema reference snapshots. | No. |
 | `archive/superseded/` | Replaced or duplicate scripts retained for traceability. | No, unless an explicit incident-recovery plan calls for one. |
