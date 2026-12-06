@@ -31,6 +31,7 @@ export type SchoolSubmissionListItem = {
   reviewStatus: ReviewStatus;
   year: number;
   hasPrimaryPdf: boolean;
+  flaggedCommentCount: number;
   createdAt: string;
 };
 
@@ -375,6 +376,22 @@ export async function submitSchoolThesis(
           `;
         }
 
+        await txSql`
+          INSERT INTO alexandria_scratch.thesis_audits (
+            thesis_id, changed_by_user_id, event, change_description, change_details
+          )
+          VALUES (
+            ${newThesisId},
+            ${user.id},
+            'submitted',
+            'Submission created for review.',
+            ${JSON.stringify({
+              project_progress: input.project_progress,
+              has_primary_pdf: Boolean(promotedPdf),
+            })}::jsonb
+          )
+        `;
+
         return newThesisId;
       });
 
@@ -455,6 +472,7 @@ export async function listOwnSchoolSubmissions(): Promise<ServiceResult<SchoolSu
       review_status: ReviewStatus;
       year: number;
       has_primary_pdf: boolean;
+      flagged_comment_count: number | string;
       created_at: string;
     }[]>`
       SELECT
@@ -481,6 +499,15 @@ export async function listOwnSchoolSubmissions(): Promise<ServiceResult<SchoolSu
             AND tf.is_primary = true
             AND tf.content_type = 'application/pdf'
         ) AS has_primary_pdf,
+        CASE
+          WHEN t.review_status = 'flagged' THEN (
+            SELECT count(*)::integer
+            FROM alexandria_scratch.thesis_review_comments AS c
+            WHERE c.thesis_id = t.id
+              AND c.member_revised_at IS NULL
+          )
+          ELSE 0
+        END AS flagged_comment_count,
         t.created_at::text AS created_at
       FROM alexandria_scratch.theses AS t
       WHERE t.submitted_by_user_id = ${user.id}
@@ -500,6 +527,7 @@ export async function listOwnSchoolSubmissions(): Promise<ServiceResult<SchoolSu
         reviewStatus: row.review_status,
         year: row.year,
         hasPrimaryPdf: Boolean(row.has_primary_pdf),
+        flaggedCommentCount: Number(row.flagged_comment_count ?? 0),
         createdAt: row.created_at,
       })),
     );

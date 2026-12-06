@@ -1,6 +1,8 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { FileText, Plus } from "lucide-react";
+import { SubmissionBanner } from "@/app/home/_components/submission-banner";
 import { WorkspaceSidebar } from "@/components/layout/workspace-sidebar";
 import { WorkflowStatus } from "@/components/ui/workflow-status";
 import { getCurrentUser } from "@/lib/services/auth-service";
@@ -43,6 +45,9 @@ export default async function SchoolSubmissionsPage() {
 
   return (
     <main className="min-h-screen bg-[var(--color-bg)] text-[var(--color-text)] xl:h-screen xl:overflow-hidden">
+      <Suspense fallback={null}>
+        <SubmissionBanner />
+      </Suspense>
       <div className="grid min-h-screen grid-cols-1 xl:h-screen xl:grid-cols-[auto_minmax(0,1fr)]">
         <WorkspaceSidebar
           role={user.role}
@@ -93,10 +98,14 @@ export default async function SchoolSubmissionsPage() {
                   const submittedAt = formatSubmissionTimestamp(item.createdAt);
                   const authorsText = item.authors.join(" • ");
 
+                  const rowHref = item.reviewStatus === "flagged"
+                    ? `/school/submissions/${item.id}/corrections`
+                    : `/school/theses/${item.id}`;
+
                   return (
                     <Link
                       key={item.id}
-                      href={`/school/theses/${item.id}`}
+                      href={rowHref}
                       className="flex flex-wrap items-center justify-between gap-4 px-5 py-4 transition-colors hover:bg-[var(--color-text)]/[0.03]"
                     >
                       <div className="min-w-0 flex-1">
@@ -114,6 +123,13 @@ export default async function SchoolSubmissionsPage() {
                           {item.year} · {item.hasPrimaryPdf ? "PDF attached" : "No PDF"}
                           {submittedAt ? ` · Submitted ${submittedAt}` : ""}
                         </p>
+                        {item.reviewStatus === "flagged" && (
+                          <p className="mt-1 text-xs font-semibold text-[var(--color-danger)]">
+                            {item.flaggedCommentCount > 0
+                              ? `${item.flaggedCommentCount} feedback item${item.flaggedCommentCount === 1 ? "" : "s"} need revision — click to edit & resubmit`
+                              : "Flagged for revision — click to edit & resubmit"}
+                          </p>
+                        )}
                       </div>
                       <WorkflowStatus status={item.reviewStatus} size="compact" emphasis="quiet" />
                     </Link>

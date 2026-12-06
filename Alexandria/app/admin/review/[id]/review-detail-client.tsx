@@ -245,13 +245,40 @@ function Chip({
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
+export type ReviewDetailActions = {
+  addReviewComment: typeof addReviewComment;
+  getReviewSubmission: typeof getReviewSubmission;
+  setReviewStatus: typeof setReviewStatus;
+  finalizeReviewAcceptance: typeof finalizeReviewAcceptance;
+  adminUpdateSubmissionMetadata: typeof adminUpdateSubmissionMetadata;
+  replaceTeaserThumbnail?: typeof replaceTeaserThumbnail;
+};
+
 export function ReviewDetailClient({
   initialSubmission,
   viewerRole,
+  backHref = "/admin/dashboard?status=for_review",
+  backLabel = "Back to dashboard",
+  showTeaserSection = true,
+  canCommentOverride = true,
+  actions,
 }: {
   initialSubmission: ReviewSubmission;
   viewerRole: Extract<UserRole, "admin" | "moderator">;
+  backHref?: string;
+  backLabel?: string;
+  showTeaserSection?: boolean;
+  canCommentOverride?: boolean;
+  actions?: ReviewDetailActions;
 }) {
+  const reviewActions = actions ?? {
+    addReviewComment,
+    getReviewSubmission,
+    setReviewStatus,
+    finalizeReviewAcceptance,
+    adminUpdateSubmissionMetadata,
+    replaceTeaserThumbnail,
+  };
   const [submission, setSubmission] = useState(initialSubmission);
   const { showToast } = useToast();
   const [actionError, setActionError] = useState<string | null>(null);
@@ -272,7 +299,7 @@ export function ReviewDetailClient({
       setIsActionPending(true);
       setActionError(null);
 
-      const commentResult = await addReviewComment({
+      const commentResult = await reviewActions.addReviewComment({
         thesisId: submission.id,
         fieldKey,
         comment,
@@ -284,7 +311,7 @@ export function ReviewDetailClient({
         return;
       }
 
-      const refreshResult = await getReviewSubmission(submission.id);
+      const refreshResult = await reviewActions.getReviewSubmission(submission.id);
       if (refreshResult.error || !refreshResult.data) {
         setActionError(
           refreshResult.error?.message ??
@@ -329,8 +356,8 @@ export function ReviewDetailClient({
       setActionError(null);
 
       const result = nextStatus === "accepted"
-        ? await finalizeReviewAcceptance(submission.id)
-        : await setReviewStatus({ thesisId: submission.id, nextStatus });
+        ? await reviewActions.finalizeReviewAcceptance(submission.id)
+        : await reviewActions.setReviewStatus({ thesisId: submission.id, nextStatus });
 
       if (result.error || !result.data) {
         setActionError(
@@ -364,7 +391,7 @@ export function ReviewDetailClient({
       setIsActionPending(true);
       setActionError(null);
 
-      const result = await adminUpdateSubmissionMetadata({
+      const result = await reviewActions.adminUpdateSubmissionMetadata({
         thesisId: submission.id,
         values,
         correctionReason,
@@ -391,9 +418,10 @@ export function ReviewDetailClient({
 
   const handleAdminTeaserReplace = useCallback(
     async (file: File | null) => {
+      if (!reviewActions.replaceTeaserThumbnail) return;
       setIsActionPending(true);
       setActionError(null);
-      const result = await replaceTeaserThumbnail({ thesisId: submission.id, file });
+      const result = await reviewActions.replaceTeaserThumbnail({ thesisId: submission.id, file });
       setIsActionPending(false);
       if (result.error || !result.data) {
         setActionError(result.error?.message ?? "The teaser thumbnail could not be updated.");
@@ -497,7 +525,8 @@ export function ReviewDetailClient({
     [activeCommentField],
   );
 
-  const canComment = viewerRole === "admin" || viewerRole === "moderator";
+  const canComment =
+    canCommentOverride && (viewerRole === "admin" || viewerRole === "moderator");
 
   // ─── Layout ───────────────────────────────────────────────────────────────────
 
@@ -629,8 +658,8 @@ export function ReviewDetailClient({
                 }}
               >
                 <BackLink
-                  href="/admin/dashboard?status=for_review"
-                  label="Back to dashboard"
+                  href={backHref}
+                  label={backLabel}
                   className="h-8 min-h-8 border border-[var(--color-separator-mid)] bg-[var(--color-surface-alt)] px-3"
                 />
                 <ReviewStatusIndicator status={submission.reviewStatus} />
@@ -679,8 +708,8 @@ export function ReviewDetailClient({
               }}
             >
               <BackLink
-                href="/admin/dashboard?status=for_review"
-                label="Back to dashboard"
+                href={backHref}
+                label={backLabel}
                 compact
                 className="border border-[var(--color-separator-mid)] bg-[var(--color-surface-alt)]"
               />
@@ -1061,22 +1090,23 @@ export function ReviewDetailClient({
                 </ReviewableField>
               )}
 
-              <ReviewableField
-                fieldKey="teaser_thumbnail"
-                label="Teaser Thumbnail"
-                comments={fieldComments("teaser_thumbnail")}
-                isActive={activeCommentField === "teaser_thumbnail"}
-                onCommentIconClick={handleCommentIconClick}
-              >
-                <div className="grid gap-3">
-                  {submission.teaserThumbnail ? (
-                    <a href={submission.teaserThumbnail.previewUrl} target="_blank" rel="noreferrer" className="text-sm text-[var(--color-brand-bright)] hover:underline">
-                      View protected teaser preview · {submission.teaserThumbnail.fileName}
-                    </a>
-                  ) : (
-                    <p className="text-sm text-[var(--color-text-muted)]">No teaser thumbnail attached.</p>
-                  )}
-                  {viewerRole === "admin" && (
+              {showTeaserSection && (
+                <ReviewableField
+                  fieldKey="teaser_thumbnail"
+                  label="Teaser Thumbnail"
+                  comments={fieldComments("teaser_thumbnail")}
+                  isActive={activeCommentField === "teaser_thumbnail"}
+                  onCommentIconClick={handleCommentIconClick}
+                >
+                  <div className="grid gap-3">
+                    {submission.teaserThumbnail ? (
+                      <a href={submission.teaserThumbnail.previewUrl} target="_blank" rel="noreferrer" className="text-sm text-[var(--color-brand-bright)] hover:underline">
+                        View protected teaser preview · {submission.teaserThumbnail.fileName}
+                      </a>
+                    ) : (
+                      <p className="text-sm text-[var(--color-text-muted)]">No teaser thumbnail attached.</p>
+                    )}
+                    {viewerRole === "admin" && reviewActions.replaceTeaserThumbnail && (
                     <div className="flex flex-wrap items-center gap-2">
                       <label className="cursor-pointer rounded-md border border-[var(--color-separator-mid)] px-3 py-2 text-sm font-semibold text-[var(--color-text)] hover:bg-[var(--color-surface-alt)]">
                         Replace teaser
@@ -1101,6 +1131,7 @@ export function ReviewDetailClient({
                   )}
                 </div>
               </ReviewableField>
+              )}
 
               {/* Authors */}
               <ReviewableField
@@ -1363,7 +1394,7 @@ export function ReviewDetailClient({
                         Open PDF
                       </a>
                       <a
-                        href={submission.primaryFile.pdfUrl}
+                        href={`${submission.primaryFile.pdfUrl}?download=1`}
                         download={submission.primaryFile.fileName}
                         style={{
                           display: "inline-flex",

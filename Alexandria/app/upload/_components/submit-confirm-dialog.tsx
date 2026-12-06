@@ -43,8 +43,8 @@ export function SubmitConfirmDialog({
             Submit this thesis?
           </DialogTitle>
           <DialogDescription className="text-[var(--color-text-muted)]">
-            Member submissions enter review. Administrator and moderator records publish directly
-            after the same metadata and PDF checks.
+            Submissions enter review. Only administrators can approve and publish records after the
+            same metadata and PDF checks.
           </DialogDescription>
         </DialogHeader>
 

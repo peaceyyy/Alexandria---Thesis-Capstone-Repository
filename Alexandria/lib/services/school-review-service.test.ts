@@ -1,0 +1,392 @@
+import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { requireRole, requireSession } from "./_guards";
+import { makeError } from "./result";
+import {
+  addSchoolReviewComment,
+  adminUpdateSchoolSubmissionMetadata,
+  getOwnSchoolSubmissionForCorrection,
+  listSchoolReviewSubmissions,
+  resubmitFlaggedSchoolSubmission,
+  saveFlaggedSchoolSubmissionCorrection,
+  setSchoolReviewStatus,
+} from "./school-review-service";
+import { getSchoolWritePool, isSchoolThesisUploadEnabled } from "./school-thesis-upload-config";
+import type { CurrentUser } from "./types";
+
+vi.mock("server-only", () => ({}));
+vi.mock("./_guards", () => ({
+  requireRole: vi.fn(),
+  requireSession: vi.fn(),
+}));
+vi.mock("./school-thesis-upload-config", () => ({
+  isSchoolThesisUploadEnabled: vi.fn(),
+  getSchoolWritePool: vi.fn(),
+}));
+vi.mock("../supabase/admin", () => ({
+  createAdminClient: vi.fn(() => ({
+    from: vi.fn(() => ({
+      select: vi.fn(() => ({
+        in: vi.fn().mockResolvedValue({ data: [], error: null }),
+      })),
+    })),
+  })),
+}));
+
+function makeUser(overrides: Partial<CurrentUser> = {}): CurrentUser {
+  return {
+    id: "11111111-1111-4111-8111-111111111111",
+    email: "user@usc.edu.ph",
+    profile_name: "Test User",
+    usc_id: 24103175,
+    role: "member",
+    affiliation: "student",
+    created_at: "2026-01-01T00:00:00.000Z",
+    ...overrides,
+  };
+}
+
+function makeDbThesis(overrides: Record<string, unknown> = {}) {
+  return {
+    id: 7,
+    title: "Alexandria QA Campus Room Finder",
+    abstract:
+      "A synthetic work-in-progress research record validating school-backed review and corrections.",
+    year: 2026,
+    department: "CS",
+    research_area: "web_development",
+    review_status: "for_review",
+    project_progress: "in_progress",
+    proposal_approved_on: "2026-01-15",
+    publication_date: null,
+    publication_link: null,
+    deployment_link: null,
+    conference: null,
+    recommendations: "Evaluate indoor floor transitions in the next phase.",
+    lessons_learned: "Keep indoor room geometry separate from static UI routes.",
+    submitted_by_user_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    created_at: "2026-12-06T01:41:06.000Z",
+    study_type: "thesis",
+    ...overrides,
+  };
+}
+
+describe("school-review-service", () => {
+  let tempRoot: string;
+
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    tempRoot = await mkdtemp(path.join(os.tmpdir(), "alexandria-school-review-"));
+    vi.stubEnv("DCISM_THESIS_PDF_DIR", tempRoot);
+    vi.mocked(isSchoolThesisUploadEnabled).mockResolvedValue(true);
+  });
+
+  afterEach(async () => {
+    vi.unstubAllEnvs();
+    await rm(tempRoot, { recursive: true, force: true });
+  });
+
+  it("denies moderators from listing trashed submissions", async () => {
+    vi.mocked(requireRole).mockResolvedValue(
+      makeUser({ id: "mod-1", role: "moderator" }),
+    );
+
+    const result = await listSchoolReviewSubmissions({ reviewStatus: "trashed" });
+
+    expect(result).toEqual({
+      data: null,
+      error: { code: "FORBIDDEN", message: "Only administrators can view trashed submissions." },
+    });
+  });
+
+  it("blocks moderators from commenting on their own submissions", async () => {
+    const moderatorId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+    vi.mocked(requireRole).mockResolvedValue(
+      makeUser({ id: moderatorId, role: "moderator" }),
+    );
+
+    const sqlMock = Object.assign(vi.fn(), {
+      begin: vi.fn(async (callback: (tx: unknown) => Promise<unknown>) => {
+        const txFn = vi.fn().mockResolvedValueOnce([
+          { id: 7, review_status: "for_review", submitted_by_user_id: moderatorId },
+        ]);
+        return callback(txFn);
+      }),
+    });
+    vi.mocked(getSchoolWritePool).mockReturnValue(sqlMock as never);
+
+    const result = await addSchoolReviewComment({
+      thesisId: 7,
+      fieldKey: "title",
+      comment: "Self review comment",
+    });
+
+    expect(result).toEqual({
+      data: null,
+      error: {
+        code: "FORBIDDEN",
+        message: "Moderators cannot review or comment on their own submissions.",
+      },
+    });
+  });
+
+  it("allows moderators to comment on another user's submission and writes an audit event", async () => {
+    const moderator = makeUser({
+      id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      role: "moderator",
+      profile_name: "Mod Reviewer",
+    });
+    vi.mocked(requireRole).mockResolvedValue(moderator);
+
+    const txCalls: unknown[] = [];
+    const sqlMock = Object.assign(vi.fn(), {
+      begin: vi.fn(async (callback: (tx: unknown) => Promise<unknown>) => {
+        const txFn = vi.fn(async (...args: unknown[]) => {
+          txCalls.push(args);
+          if (txCalls.length === 1) {
+            return [{
+              id: 7,
+              review_status: "for_review",
+              submitted_by_user_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+            }];
+          }
+          if (txCalls.length === 2) {
+            return [{
+              id: 11,
+              thesis_id: 7,
+              field_key: "abstract",
+              comment: "Clarify scope.",
+              created_by_user_id: moderator.id,
+              addressed_at: null,
+              addressed_by_user_id: null,
+              member_revised_at: null,
+              created_at: "2026-12-06T02:00:00.000Z",
+            }];
+          }
+          return [];
+        });
+        return callback(txFn);
+      }),
+    });
+    vi.mocked(getSchoolWritePool).mockReturnValue(sqlMock as never);
+
+    const result = await addSchoolReviewComment({
+      thesisId: 7,
+      fieldKey: "abstract",
+      comment: "Clarify scope.",
+    });
+
+    expect(result.error).toBeNull();
+    expect(result.data).toMatchObject({
+      id: 11,
+      fieldKey: "abstract",
+      comment: "Clarify scope.",
+      createdByName: "Mod Reviewer",
+    });
+    expect(txCalls).toHaveLength(3);
+  });
+
+  it("blocks moderators from changing review status or direct-editing metadata", async () => {
+    vi.mocked(requireRole).mockRejectedValue(
+      makeError("FORBIDDEN", "You do not have the required role to perform this action."),
+    );
+
+    const statusResult = await setSchoolReviewStatus({ thesisId: 7, nextStatus: "accepted" });
+    expect(statusResult.error?.code).toBe("FORBIDDEN");
+
+    const editResult = await adminUpdateSchoolSubmissionMetadata({
+      thesisId: 7,
+      values: { title: "Updated Title Here" },
+      correctionReason: "Fix typo",
+    });
+    expect(editResult.error?.code).toBe("FORBIDDEN");
+  });
+
+  it("prevents admins from flagging a submission that has no unrevised comments", async () => {
+    vi.mocked(requireRole).mockResolvedValue(
+      makeUser({ id: "admin-1", role: "admin" }),
+    );
+
+    const sqlMock = Object.assign(vi.fn(), {
+      begin: vi.fn(async (callback: (tx: unknown) => Promise<unknown>) => {
+        let step = 0;
+        const txFn = vi.fn(async () => {
+          step += 1;
+          if (step === 1) return [makeDbThesis({ review_status: "for_review" })];
+          return [];
+        });
+        return callback(txFn);
+      }),
+    });
+    vi.mocked(getSchoolWritePool).mockReturnValue(sqlMock as never);
+
+    const result = await setSchoolReviewStatus({ thesisId: 7, nextStatus: "flagged" });
+
+    expect(result).toEqual({
+      data: null,
+      error: {
+        code: "VALIDATION_FAILED",
+        message: "Add at least one review comment before flagging this submission for revision.",
+      },
+    });
+  });
+
+  it("prevents admins from accepting completed work missing a PDF or publication fields", async () => {
+    vi.mocked(requireRole).mockResolvedValue(
+      makeUser({ id: "admin-1", role: "admin" }),
+    );
+
+    const sqlMock = Object.assign(vi.fn(), {
+      begin: vi.fn(async (callback: (tx: unknown) => Promise<unknown>) => {
+        let step = 0;
+        const txFn = vi.fn(async () => {
+          step += 1;
+          if (step === 1) {
+            return [makeDbThesis({ review_status: "for_review", project_progress: "completed" })];
+          }
+          return [];
+        });
+        return callback(txFn);
+      }),
+    });
+    vi.mocked(getSchoolWritePool).mockReturnValue(sqlMock as never);
+
+    const result = await setSchoolReviewStatus({ thesisId: 7, nextStatus: "accepted" });
+
+    expect(result).toEqual({
+      data: null,
+      error: {
+        code: "VALIDATION_FAILED",
+        message: "A final PDF is required for completed work.",
+      },
+    });
+  });
+
+  it("allows an admin to self-approve a valid submission and records self_approved audit details", async () => {
+    const adminId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+    vi.mocked(requireRole).mockResolvedValue(
+      makeUser({ id: adminId, role: "admin" }),
+    );
+
+    const auditPayloads: unknown[] = [];
+    const sqlMock = Object.assign(
+      vi.fn(async () => [makeDbThesis({ review_status: "accepted", submitted_by_user_id: adminId })]),
+      {
+        begin: vi.fn(async (callback: (tx: unknown) => Promise<unknown>) => {
+          let step = 0;
+          const txFn = vi.fn(async (...args: unknown[]) => {
+            step += 1;
+            if (step === 1) return [makeDbThesis({ review_status: "for_review", submitted_by_user_id: adminId })];
+            if (step === 4) auditPayloads.push(args);
+            return [];
+          });
+          return callback(txFn);
+        }),
+      },
+    );
+    vi.mocked(getSchoolWritePool).mockReturnValue(sqlMock as never);
+
+    const result = await setSchoolReviewStatus({ thesisId: 7, nextStatus: "accepted" });
+
+    expect(result.error).toBeNull();
+    expect(result.data?.reviewStatus).toBe("accepted");
+    const auditDetails = JSON.parse(String((auditPayloads[0] as unknown[])[4]));
+    expect(auditDetails).toEqual({
+      from: "for_review",
+      to: "accepted",
+      self_approved: true,
+    });
+  });
+
+  it("allows a moderator owner to load, save corrections, replace PDF, and resubmit their own flagged work", async () => {
+    const moderatorOwner = makeUser({
+      id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      role: "moderator",
+    });
+    vi.mocked(requireSession).mockResolvedValue(moderatorOwner);
+
+    const oldKey = "11111111-1111-4111-8111-111111111111.pdf";
+    await writeFile(path.join(tempRoot, oldKey), "%PDF-1.4\nold\n");
+
+    const bundleSqlMock = Object.assign(
+      vi.fn(async () => [
+        makeDbThesis({
+          review_status: "flagged",
+          submitted_by_user_id: moderatorOwner.id,
+        }),
+      ]),
+      {
+        begin: vi.fn(async (callback: (tx: unknown) => Promise<unknown>) => {
+          let step = 0;
+          const txFn = vi.fn(async () => {
+            step += 1;
+            if (step === 1) {
+              return [
+                makeDbThesis({
+                  review_status: "flagged",
+                  submitted_by_user_id: moderatorOwner.id,
+                }),
+              ];
+            }
+            if (step === 2) {
+              return [{ id: 3, storage_key: oldKey }];
+            }
+            return [];
+          });
+          return callback(txFn);
+        }),
+      },
+    );
+    vi.mocked(getSchoolWritePool).mockReturnValue(bundleSqlMock as never);
+
+    const ownResult = await getOwnSchoolSubmissionForCorrection(7);
+    expect(ownResult.error).toBeNull();
+    expect(ownResult.data?.submittedByUserId).toBe(moderatorOwner.id);
+
+    const replacementPdf = new File(["%PDF-1.4\nnew-content\n"], "fixed.pdf", {
+      type: "application/pdf",
+    });
+    const saveResult = await saveFlaggedSchoolSubmissionCorrection({
+      thesisId: 7,
+      values: { title: "Alexandria QA Campus Room Finder Revised" },
+      file: replacementPdf,
+    });
+
+    expect(saveResult.error).toBeNull();
+    const diskFiles = await readdir(tempRoot);
+    expect(diskFiles).toHaveLength(1);
+    expect(diskFiles[0]).not.toBe(oldKey);
+    expect(diskFiles[0]).toMatch(/^[0-9a-f-]{36}\.pdf$/);
+
+    const resubmitResult = await resubmitFlaggedSchoolSubmission(7);
+    expect(resubmitResult.error).toBeNull();
+  });
+
+  it("removes only the new replacement PDF if saving flagged corrections fails on rollback", async () => {
+    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const owner = makeUser({ id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", role: "member" });
+    vi.mocked(requireSession).mockResolvedValue(owner);
+
+    const oldKey = "11111111-1111-4111-8111-111111111111.pdf";
+    await writeFile(path.join(tempRoot, oldKey), "%PDF-1.4\nold\n");
+
+    const sqlMock = Object.assign(vi.fn(), {
+      begin: vi.fn(async () => {
+        throw makeError("FORBIDDEN", "Only flagged submissions can be edited by owners.");
+      }),
+    });
+    vi.mocked(getSchoolWritePool).mockReturnValue(sqlMock as never);
+
+    const result = await saveFlaggedSchoolSubmissionCorrection({
+      thesisId: 7,
+      values: { title: "Updated Title" },
+      file: new File(["%PDF-1.4\nnew\n"], "new.pdf", { type: "application/pdf" }),
+    });
+
+    expect(result.error?.code).toBe("FORBIDDEN");
+    expect(await readdir(tempRoot)).toEqual([oldKey]);
+    consoleSpy.mockRestore();
+  });
+});

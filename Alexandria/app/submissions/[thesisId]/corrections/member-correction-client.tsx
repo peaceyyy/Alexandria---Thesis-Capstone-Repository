@@ -47,7 +47,13 @@ import {
   replaceTeaserThumbnail,
   saveFlaggedSubmissionCorrection,
 } from "@/lib/services/review-service";
-import type { ReviewSubmission, ThesisAuthorInput } from "@/lib/services/types";
+import type {
+  ReplaceTeaserThumbnailInput,
+  ReviewSubmission,
+  ServiceResult,
+  SubmitThesisInput,
+  ThesisAuthorInput,
+} from "@/lib/services/types";
 import { getCorrectionSummary } from "@/lib/review/correction-state";
 import type { ProjectProgress } from "@/lib/domain/progress-policy";
 import styles from "./member-correction-client.module.css";
@@ -159,11 +165,36 @@ function toUpdateValues(form: CorrectionForm) {
   };
 }
 
+export type MemberCorrectionActions = {
+  saveCorrection: (input: {
+    thesisId: number;
+    values: Partial<SubmitThesisInput>;
+    file?: File | null;
+  }) => Promise<ServiceResult<ReviewSubmission>>;
+  resubmit: (thesisId: number) => Promise<ServiceResult<ReviewSubmission>>;
+  replaceTeaser?: (input: ReplaceTeaserThumbnailInput) => Promise<ServiceResult<ReviewSubmission>>;
+};
+
 export function MemberCorrectionClient({
   initialSubmission,
+  returnHref = "/home?mine=1",
+  resubmitSuccessHref = "/home?mine=1&resubmitted=1",
+  backLabel = "My Submissions",
+  showTeaserSection = true,
+  actions,
 }: {
   initialSubmission: ReviewSubmission;
+  returnHref?: string;
+  resubmitSuccessHref?: string;
+  backLabel?: string;
+  showTeaserSection?: boolean;
+  actions?: MemberCorrectionActions;
 }) {
+  const correctionActions = actions ?? {
+    saveCorrection: saveFlaggedSubmissionCorrection,
+    resubmit: resubmitFlaggedSubmission,
+    replaceTeaser: replaceTeaserThumbnail,
+  };
   const router = useRouter();
   const { showToast } = useToast();
   const [submission, setSubmission] = useState(initialSubmission);
@@ -252,7 +283,7 @@ export function MemberCorrectionClient({
       if (destination === "history") {
         router.back();
       } else {
-        router.push("/home?mine=1");
+        router.push(returnHref);
       }
       return;
     }
@@ -285,7 +316,7 @@ export function MemberCorrectionClient({
     if (pendingExit === "history") {
       router.back();
     } else {
-      router.push("/home?mine=1");
+      router.push(returnHref);
     }
     setPendingExit(null);
   };
@@ -333,7 +364,7 @@ export function MemberCorrectionClient({
     setNotice(null);
     setPdfError(null);
 
-    const result = await saveFlaggedSubmissionCorrection({
+    const result = await correctionActions.saveCorrection({
       thesisId: submission.id,
       values: toUpdateValues(form),
       file: selectedPdfAtSave,
@@ -369,9 +400,10 @@ export function MemberCorrectionClient({
   };
 
   const handleTeaserReplace = async (file: File | null) => {
+    if (!correctionActions.replaceTeaser) return;
     setIsTeaserPending(true);
     setError(null);
-    const result = await replaceTeaserThumbnail({ thesisId: submission.id, file });
+    const result = await correctionActions.replaceTeaser({ thesisId: submission.id, file });
     setIsTeaserPending(false);
     if (result.error || !result.data) {
       setError(result.error?.message ?? "The teaser thumbnail could not be updated.");
@@ -393,7 +425,7 @@ export function MemberCorrectionClient({
   const handleResubmit = async () => {
     setIsResubmitting(true);
     setError(null);
-    const result = await resubmitFlaggedSubmission(submission.id);
+    const result = await correctionActions.resubmit(submission.id);
 
     if (result.error || !result.data) {
       const errorMessage =
@@ -410,7 +442,7 @@ export function MemberCorrectionClient({
     }
 
     setIsResubmitting(false);
-    router.push("/home?mine=1&resubmitted=1");
+    router.push(resubmitSuccessHref);
   };
 
   const isLocked = submission.reviewStatus !== "flagged";
@@ -420,7 +452,7 @@ export function MemberCorrectionClient({
     <div className={styles.page}>
       <aside className={styles.sidebar}>
         <Link
-          href="/home?mine=1"
+          href={returnHref}
           className={styles.backLink}
           onClick={(event) => {
             if (!hasUnsavedWork) return;
@@ -430,7 +462,7 @@ export function MemberCorrectionClient({
           }}
         >
           <ArrowLeft size={15} aria-hidden />
-          My Submissions
+          {backLabel}
         </Link>
 
         <div className={styles.statusBlock}>
@@ -866,46 +898,48 @@ export function MemberCorrectionClient({
             </div>
           </Field>
 
-          <Field
-            fieldKey="teaser_thumbnail"
-            label="Teaser thumbnail"
-            comments={commentsFor("teaser_thumbnail")}
-            activeField={activeCommentField}
-            onCommentIconClick={handleCommentIconClick}
-          >
-            <div className={styles.pdfSection}>
-              {submission.teaserThumbnail ? (
-                <>
-                  <a href={submission.teaserThumbnail.previewUrl} target="_blank" rel="noreferrer" className={styles.previewLink}>
-                    Open current teaser · {submission.teaserThumbnail.fileName}
-                  </a>
-                  {!isLocked && (
-                    <button type="button" className={styles.clearPdfIconButton} onClick={() => void handleTeaserReplace(null)} disabled={isTeaserPending}>
-                      Remove teaser
-                    </button>
-                  )}
-                </>
-              ) : (
-                <p>No teaser thumbnail attached.</p>
-              )}
-              {!isLocked && (
-                <label className={styles.filePicker}>
-                  <FileUp size={15} aria-hidden />
-                  <span>{submission.teaserThumbnail ? "Replace teaser" : "Choose teaser image"}</span>
-                  <input
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    disabled={isTeaserPending || isSaving || isResubmitting}
-                    onChange={(event) => {
-                      const file = event.target.files?.[0] ?? null;
-                      event.currentTarget.value = "";
-                      if (file) void handleTeaserReplace(file);
-                    }}
-                  />
-                </label>
-              )}
-            </div>
-          </Field>
+          {showTeaserSection && (
+            <Field
+              fieldKey="teaser_thumbnail"
+              label="Teaser thumbnail"
+              comments={commentsFor("teaser_thumbnail")}
+              activeField={activeCommentField}
+              onCommentIconClick={handleCommentIconClick}
+            >
+              <div className={styles.pdfSection}>
+                {submission.teaserThumbnail ? (
+                  <>
+                    <a href={submission.teaserThumbnail.previewUrl} target="_blank" rel="noreferrer" className={styles.previewLink}>
+                      Open current teaser · {submission.teaserThumbnail.fileName}
+                    </a>
+                    {!isLocked && (
+                      <button type="button" className={styles.clearPdfIconButton} onClick={() => void handleTeaserReplace(null)} disabled={isTeaserPending}>
+                        Remove teaser
+                      </button>
+                    )}
+                  </>
+                ) : (
+                  <p>No teaser thumbnail attached.</p>
+                )}
+                {!isLocked && (
+                  <label className={styles.filePicker}>
+                    <FileUp size={15} aria-hidden />
+                    <span>{submission.teaserThumbnail ? "Replace teaser" : "Choose teaser image"}</span>
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      disabled={isTeaserPending || isSaving || isResubmitting}
+                      onChange={(event) => {
+                        const file = event.target.files?.[0] ?? null;
+                        event.currentTarget.value = "";
+                        if (file) void handleTeaserReplace(file);
+                      }}
+                    />
+                  </label>
+                )}
+              </div>
+            </Field>
+          )}
         </div>
       </section>
 

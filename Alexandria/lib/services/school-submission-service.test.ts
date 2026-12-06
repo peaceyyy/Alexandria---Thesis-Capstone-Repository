@@ -180,8 +180,8 @@ describe("submitSchoolThesis", () => {
     const result = await submitSchoolThesis(makePacket(makePayload(), null));
 
     expect(result).toEqual({ data: { id: 42, reviewStatus: "for_review" }, error: null });
-    // 1 thesis insert + 2 author/adviser inserts + 2 tag inserts = 5 statements (no thesis_files insert)
-    expect(txCalls).toHaveLength(5);
+    // 1 thesis insert + 2 author/adviser inserts + 2 tag inserts + 1 submitted audit = 6 statements
+    expect(txCalls).toHaveLength(6);
     expect(await readdir(tempRoot)).toHaveLength(0);
   });
 
@@ -192,8 +192,8 @@ describe("submitSchoolThesis", () => {
     const result = await submitSchoolThesis(makePacket(makePayload(), makePdfFile(pdfBytes)));
 
     expect(result).toEqual({ data: { id: 42, reviewStatus: "for_review" }, error: null });
-    // 1 thesis + 2 authors + 2 tags + 1 thesis_files = 6 statements
-    expect(txCalls).toHaveLength(6);
+    // 1 thesis + 2 authors + 2 tags + 1 thesis_files + 1 submitted audit = 7 statements
+    expect(txCalls).toHaveLength(7);
 
     const filesOnDisk = await readdir(tempRoot);
     expect(filesOnDisk).toHaveLength(1);
@@ -263,7 +263,7 @@ describe("submitSchoolThesis", () => {
     });
     expect(await readdir(tempRoot)).toHaveLength(1);
     expect(consoleSpy).toHaveBeenCalledWith(
-      expect.stringContaining("uncertain commit outcome"),
+      expect.stringContaining("Uncertain commit outcome"),
       expect.objectContaining({ requestId: VALID_REQUEST_ID }),
     );
     consoleSpy.mockRestore();
@@ -303,6 +303,7 @@ describe("listOwnSchoolSubmissions", () => {
         review_status: "for_review",
         year: 2026,
         has_primary_pdf: true,
+        flagged_comment_count: 2,
         created_at: "2026-12-06 01:41:06.705432+08",
       },
     ]);
@@ -322,6 +323,7 @@ describe("listOwnSchoolSubmissions", () => {
           reviewStatus: "for_review",
           year: 2026,
           hasPrimaryPdf: true,
+          flaggedCommentCount: 2,
           createdAt: "2026-12-06 01:41:06.705432+08",
         },
       ],

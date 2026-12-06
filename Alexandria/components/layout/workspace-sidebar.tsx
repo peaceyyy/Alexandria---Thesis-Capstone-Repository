@@ -62,7 +62,8 @@ function SidebarContent({
   const browseActive = pathname === "/home";
   const submissionsActive = pathname === "/home" && searchParams.get("mine") === "1";
   const schoolUploadActive = pathname === "/school/upload";
-  const schoolSubmissionsActive = pathname === "/school/submissions";
+  const schoolSubmissionsActive = pathname.startsWith("/school/submissions");
+  const schoolReviewActive = pathname.startsWith("/school/review");
   const [faqOpen, setFaqOpen] = useState(false);
   const [maintainersOpen, setMaintainersOpen] = useState(false);
 
@@ -165,6 +166,18 @@ function SidebarContent({
               <FileText size={15} aria-hidden />
               <span className={styles.workspaceLabel}>School submissions</span>
             </Link>
+            {isPrivileged && (
+              <Link
+                href="/school/review"
+                className={cn(styles.workspaceAction, schoolReviewActive && styles.workspaceActionActive)}
+                aria-current={schoolReviewActive ? "page" : undefined}
+                title={isCollapsed ? "School review queue" : undefined}
+                onClick={onNavigate}
+              >
+                <LayoutDashboard size={15} aria-hidden />
+                <span className={styles.workspaceLabel}>School review queue</span>
+              </Link>
+            )}
           </>
         )}
       </nav>
