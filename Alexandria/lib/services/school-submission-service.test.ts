@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { requireSession } from "./_guards";
-import { submitSchoolThesis } from "./school-submission-service";
+import { listOwnSchoolSubmissions, submitSchoolThesis } from "./school-submission-service";
 import { getSchoolWritePool, isSchoolThesisUploadEnabled } from "./school-thesis-upload-config";
 import type { CurrentUser } from "./types";
 
@@ -281,5 +281,51 @@ describe("submitSchoolThesis", () => {
     });
     expect(txCalls).toHaveLength(0);
     consoleSpy.mockRestore();
+  });
+});
+
+describe("listOwnSchoolSubmissions", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(isSchoolThesisUploadEnabled).mockResolvedValue(true);
+    vi.mocked(requireSession).mockResolvedValue(makeMember());
+  });
+
+  it("maps authors and createdAt timestamp for the active submitter", async () => {
+    const sqlMock = vi.fn().mockResolvedValue([
+      {
+        id: 7,
+        title: "Alexandria QA Campus Room Finder",
+        authors: ["Alexandria QA Author", "Co-Author"],
+        department: "CS",
+        study_type: "thesis",
+        project_progress: "in_progress",
+        review_status: "for_review",
+        year: 2026,
+        has_primary_pdf: true,
+        created_at: "2026-12-06 01:41:06.705432+08",
+      },
+    ]);
+    vi.mocked(getSchoolWritePool).mockReturnValue(sqlMock as never);
+
+    const result = await listOwnSchoolSubmissions();
+
+    expect(result).toEqual({
+      data: [
+        {
+          id: 7,
+          title: "Alexandria QA Campus Room Finder",
+          authors: ["Alexandria QA Author", "Co-Author"],
+          department: "CS",
+          studyType: "thesis",
+          projectProgress: "in_progress",
+          reviewStatus: "for_review",
+          year: 2026,
+          hasPrimaryPdf: true,
+          createdAt: "2026-12-06 01:41:06.705432+08",
+        },
+      ],
+      error: null,
+    });
   });
 });

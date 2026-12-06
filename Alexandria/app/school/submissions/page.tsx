@@ -9,6 +9,24 @@ import { isSchoolThesisUploadEnabled } from "@/lib/services/school-thesis-upload
 
 export const dynamic = "force-dynamic";
 
+const SUBMISSION_TIME_FORMATTER = new Intl.DateTimeFormat("en-US", {
+  timeZone: "Asia/Manila",
+  year: "numeric",
+  month: "short",
+  day: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+});
+
+function formatSubmissionTimestamp(value: string): string | null {
+  const normalized = value.includes("T") ? value : value.replace(" ", "T");
+  const date = new Date(normalized);
+  if (Number.isNaN(date.getTime())) {
+    return null;
+  }
+  return SUBMISSION_TIME_FORMATTER.format(date);
+}
+
 export default async function SchoolSubmissionsPage() {
   if (!(await isSchoolThesisUploadEnabled())) {
     notFound();
@@ -71,25 +89,36 @@ export default async function SchoolSubmissionsPage() {
               </div>
             ) : (
               <div className="mt-6 divide-y divide-[var(--color-separator)] rounded-xl border border-[var(--color-separator)] bg-[var(--color-surface)]">
-                {items.map((item) => (
-                  <Link
-                    key={item.id}
-                    href={`/school/theses/${item.id}`}
-                    className="flex flex-wrap items-center justify-between gap-4 px-5 py-4 transition-colors hover:bg-[var(--color-text)]/[0.03]"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <h2 className="truncate text-base font-bold text-[var(--color-text)]">
-                        {item.title}
-                      </h2>
-                      <p className="mt-1 text-xs text-[var(--color-text-muted)]">
-                        {item.department} · {item.studyType === "capstone" ? "Capstone" : "Thesis"} ·{" "}
-                        {item.projectProgress === "completed" ? "Completed" : "Work in progress"} ·{" "}
-                        {item.year} · {item.hasPrimaryPdf ? "PDF attached" : "No PDF"}
-                      </p>
-                    </div>
-                    <WorkflowStatus status={item.reviewStatus} size="compact" emphasis="quiet" />
-                  </Link>
-                ))}
+                {items.map((item) => {
+                  const submittedAt = formatSubmissionTimestamp(item.createdAt);
+                  const authorsText = item.authors.join(" • ");
+
+                  return (
+                    <Link
+                      key={item.id}
+                      href={`/school/theses/${item.id}`}
+                      className="flex flex-wrap items-center justify-between gap-4 px-5 py-4 transition-colors hover:bg-[var(--color-text)]/[0.03]"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <h2 className="truncate text-base font-bold text-[var(--color-text)]">
+                          {item.title}
+                        </h2>
+                        {authorsText && (
+                          <p className="mt-1 truncate text-sm text-[var(--color-text-muted)]">
+                            {authorsText}
+                          </p>
+                        )}
+                        <p className="mt-1 text-xs text-[var(--color-text-muted)]">
+                          {item.department} · {item.studyType === "capstone" ? "Capstone" : "Thesis"} ·{" "}
+                          {item.projectProgress === "completed" ? "Completed" : "Work in progress"} ·{" "}
+                          {item.year} · {item.hasPrimaryPdf ? "PDF attached" : "No PDF"}
+                          {submittedAt ? ` · Submitted ${submittedAt}` : ""}
+                        </p>
+                      </div>
+                      <WorkflowStatus status={item.reviewStatus} size="compact" emphasis="quiet" />
+                    </Link>
+                  );
+                })}
               </div>
             )}
           </div>

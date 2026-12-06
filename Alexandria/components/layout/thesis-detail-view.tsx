@@ -80,7 +80,7 @@ export function ThesisDetailView({
             className="mb-6 h-9 rounded-full border border-[var(--color-separator-mid)] px-3 hover:border-[var(--color-brand-bright)]/35"
           />
 
-          <div className="flex items-start gap-3">
+          <div className="flex flex-wrap items-start gap-3">
             <h1 className="max-w-7xl text-2xl font-extrabold leading-tight text-[var(--color-text)]">
               {thesis.title}
             </h1>
@@ -94,9 +94,10 @@ export function ThesisDetailView({
                 target="_blank"
                 rel="noopener noreferrer"
                 title="View original publication"
-                className="mt-1 inline-flex items-center rounded p-1 text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-surface-alt)] hover:text-[var(--color-text)]"
+                className="mt-0.5 inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[var(--color-separator-mid)] bg-[var(--color-surface-alt)] px-3 py-1.5 text-xs font-semibold text-[var(--color-text)] transition-colors hover:border-[var(--color-brand-bright)]/35 hover:bg-[var(--color-surface)]"
               >
-                <ExternalLink size={20} aria-hidden="true" />
+                View publication
+                <ExternalLink size={14} aria-hidden="true" />
               </a>
             )}
           </div>
@@ -198,7 +199,7 @@ export function ThesisDetailView({
               <h2 className="text-lg font-semibold text-[var(--color-text)]">
                 Preview
               </h2>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 {thesis.file_access.has_primary_file && thesis.file_access.download_path && (
                   <a
                     href={thesis.file_access.download_path}
@@ -213,11 +214,11 @@ export function ThesisDetailView({
                     href={thesis.file_access.preview_path}
                     target="_blank"
                     rel="noopener noreferrer"
-                    aria-label="Open PDF in new tab"
-                    title="Open in new tab"
-                    className="rounded p-1.5 text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-surface-alt)] hover:text-[var(--color-text)]"
+                    title="Open PDF in new tab"
+                    className="inline-flex items-center gap-1.5 rounded-md border border-[var(--color-separator-mid)] bg-[var(--color-surface-alt)] px-3 py-1.5 text-xs font-semibold text-[var(--color-text)] transition-colors hover:border-[var(--color-brand-bright)]/35 hover:bg-[var(--color-surface)]"
                   >
-                    <ExternalLink size={16} aria-hidden />
+                    <ExternalLink size={14} aria-hidden />
+                    Open PDF
                   </a>
                 )}
               </div>

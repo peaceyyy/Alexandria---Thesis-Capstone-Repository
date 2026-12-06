@@ -24,6 +24,7 @@ const UUID_PATTERN =
 export type SchoolSubmissionListItem = {
   id: number;
   title: string;
+  authors: string[];
   department: string;
   studyType: StudyType;
   projectProgress: "in_progress" | "completed";
@@ -447,6 +448,7 @@ export async function listOwnSchoolSubmissions(): Promise<ServiceResult<SchoolSu
     const rows = await sql<{
       id: number | string;
       title: string;
+      authors: string[] | null;
       department: string;
       study_type: StudyType;
       project_progress: "in_progress" | "completed" | null;
@@ -458,6 +460,15 @@ export async function listOwnSchoolSubmissions(): Promise<ServiceResult<SchoolSu
       SELECT
         t.id,
         t.title,
+        COALESCE(
+          (
+            SELECT jsonb_agg(ta.display_name ORDER BY ta.sort_order NULLS LAST, ta.id)
+            FROM alexandria_scratch.thesis_authors AS ta
+            WHERE ta.thesis_id = t.id
+              AND ta.contribution_role = 'author'
+          ),
+          '[]'::jsonb
+        ) AS authors,
         t.department,
         t.study_type,
         t.project_progress,
@@ -480,6 +491,9 @@ export async function listOwnSchoolSubmissions(): Promise<ServiceResult<SchoolSu
       rows.map((row) => ({
         id: Number(row.id),
         title: row.title,
+        authors: Array.isArray(row.authors)
+          ? row.authors.filter((name): name is string => typeof name === "string" && name.length > 0)
+          : [],
         department: row.department,
         studyType: row.study_type,
         projectProgress: row.project_progress ?? "in_progress",
