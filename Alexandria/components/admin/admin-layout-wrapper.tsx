@@ -12,11 +12,13 @@ export function AdminLayoutWrapper({
   role,
   email,
   profileName,
+  isSchoolUploadEnabled = false,
 }: {
   children: React.ReactNode;
   role: UserRole;
   email: string;
   profileName: string;
+  isSchoolUploadEnabled?: boolean;
 }) {
   const pathname = usePathname();
   const [isCollapsed, setIsCollapsed] = useState(false);
@@ -84,6 +86,7 @@ export function AdminLayoutWrapper({
         role={role}
         email={email}
         profileName={profileName}
+        isSchoolUploadEnabled={isSchoolUploadEnabled}
         isCollapsed={isCollapsed}
         isMobileOpen={isMobileOpen}
         isNarrowViewport={isNarrowViewport}

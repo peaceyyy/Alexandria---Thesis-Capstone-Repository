@@ -56,12 +56,12 @@ export default async function SchoolSubmissionCorrectionPage({
 
   return (
     <main className="min-h-screen bg-[var(--color-surface)] text-[var(--color-text)]">
-      <TaskHeader backHref="/school/submissions" backLabel="School submissions" />
+      <TaskHeader backHref="/school/submissions" backLabel="My Submissions" />
       <MemberCorrectionClient
         initialSubmission={submission}
         returnHref="/school/submissions"
         resubmitSuccessHref="/school/submissions?resubmitted=1"
-        backLabel="School submissions"
+        backLabel="My Submissions"
         showTeaserSection={false}
         actions={{
           saveCorrection: saveFlaggedSchoolSubmissionCorrection,
@@ -81,7 +81,7 @@ function UnavailablePage({ message }: { message: string }) {
         href="/school/submissions"
         className="text-sm font-semibold text-[#8ec5ff] hover:text-white"
       >
-        Back to School Submissions
+        Back to My Submissions
       </Link>
     </main>
   );

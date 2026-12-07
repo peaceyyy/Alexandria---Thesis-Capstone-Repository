@@ -18,7 +18,6 @@ import {
 import FaqModal from "./faq-modal";
 import MaintainersModal from "./maintainers-modal";
 import type { UserRole } from "@/lib/auth/auth-contract";
-import { getPostAuthDestination } from "@/lib/auth/auth-routing";
 import { logoutAction } from "@/lib/auth/actions";
 import { getRoleDisplay } from "@/lib/auth/role-display";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
@@ -60,9 +59,10 @@ function SidebarContent({
   const accountName = profileName?.trim() || display.label;
   const isPrivileged = role === "admin" || role === "moderator";
   const browseActive = pathname === "/home";
-  const submissionsActive = pathname === "/home" && searchParams.get("mine") === "1";
-  const schoolUploadActive = pathname === "/school/upload";
-  const schoolSubmissionsActive = pathname.startsWith("/school/submissions");
+  const supabaseSubmissionsActive = !isSchoolUploadEnabled && pathname === "/home" && searchParams.get("mine") === "1";
+  const submissionsActive = isSchoolUploadEnabled
+    ? pathname.startsWith("/school/submissions")
+    : supabaseSubmissionsActive;
   const schoolReviewActive = pathname.startsWith("/school/review");
   const [faqOpen, setFaqOpen] = useState(false);
   const [maintainersOpen, setMaintainersOpen] = useState(false);
@@ -103,7 +103,7 @@ function SidebarContent({
           <AuthInterceptModal iconOnly={isCollapsed} triggerClassName={isCollapsed ? styles.ctaButtonIcon : styles.ctaButton} />
         ) : (
           <Link
-            href="/upload"
+            href={isSchoolUploadEnabled ? "/school/upload" : "/upload"}
             className={isCollapsed ? styles.ctaButtonIcon : styles.ctaButton}
             aria-label="Contribute a thesis"
             title="Contribute"
@@ -118,8 +118,8 @@ function SidebarContent({
       <nav className={styles.workspaceNav} aria-label="Repository navigation">
         <Link
           href="/home"
-          className={cn(styles.workspaceAction, browseActive && !submissionsActive && styles.workspaceActionActive)}
-          aria-current={browseActive && !submissionsActive ? "page" : undefined}
+          className={cn(styles.workspaceAction, browseActive && !supabaseSubmissionsActive && styles.workspaceActionActive)}
+          aria-current={browseActive && !supabaseSubmissionsActive ? "page" : undefined}
           title={isCollapsed ? "Browse research" : undefined}
           onClick={onNavigate}
         >
@@ -128,57 +128,28 @@ function SidebarContent({
         </Link>
         {role && (
           <Link
-            href="/home?mine=1"
+            href={isSchoolUploadEnabled ? "/school/submissions" : "/home?mine=1"}
             className={cn(styles.workspaceAction, submissionsActive && styles.workspaceActionActive)}
             aria-current={submissionsActive ? "page" : undefined}
-            title={isCollapsed ? "My submissions" : undefined}
+            title={isCollapsed ? "My Submissions" : undefined}
             onClick={onNavigate}
           >
             <FileText size={15} aria-hidden />
-            <span className={styles.workspaceLabel}>My submissions</span>
+            <span className={styles.workspaceLabel}>My Submissions</span>
             {flaggedSubmissionCount > 0 && <span className={styles.revisionBadge}>{flaggedSubmissionCount}</span>}
           </Link>
         )}
-        {role && isSchoolUploadEnabled && (
-          <>
-            {!isCollapsed && (
-              <div className="mt-3 px-2 pb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--color-text-muted)]">
-                School staging
-              </div>
-            )}
-            <Link
-              href="/school/upload"
-              className={cn(styles.workspaceAction, schoolUploadActive && styles.workspaceActionActive)}
-              aria-current={schoolUploadActive ? "page" : undefined}
-              title={isCollapsed ? "Submit to school" : undefined}
-              onClick={onNavigate}
-            >
-              <Upload size={15} aria-hidden />
-              <span className={styles.workspaceLabel}>Submit to school</span>
-            </Link>
-            <Link
-              href="/school/submissions"
-              className={cn(styles.workspaceAction, schoolSubmissionsActive && styles.workspaceActionActive)}
-              aria-current={schoolSubmissionsActive ? "page" : undefined}
-              title={isCollapsed ? "School submissions" : undefined}
-              onClick={onNavigate}
-            >
-              <FileText size={15} aria-hidden />
-              <span className={styles.workspaceLabel}>School submissions</span>
-            </Link>
-            {isPrivileged && (
-              <Link
-                href="/school/review"
-                className={cn(styles.workspaceAction, schoolReviewActive && styles.workspaceActionActive)}
-                aria-current={schoolReviewActive ? "page" : undefined}
-                title={isCollapsed ? "School review queue" : undefined}
-                onClick={onNavigate}
-              >
-                <LayoutDashboard size={15} aria-hidden />
-                <span className={styles.workspaceLabel}>School review queue</span>
-              </Link>
-            )}
-          </>
+        {role && isSchoolUploadEnabled && isPrivileged && (
+          <Link
+            href="/school/review"
+            className={cn(styles.workspaceAction, schoolReviewActive && styles.workspaceActionActive)}
+            aria-current={schoolReviewActive ? "page" : undefined}
+            title={isCollapsed ? "Review queue" : undefined}
+            onClick={onNavigate}
+          >
+            <LayoutDashboard size={15} aria-hidden />
+            <span className={styles.workspaceLabel}>Review queue</span>
+          </Link>
         )}
       </nav>
 

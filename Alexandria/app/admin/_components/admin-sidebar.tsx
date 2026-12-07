@@ -2,6 +2,8 @@
 
 import {
   Book,
+  ClipboardList,
+  FileText,
   LayoutDashboard,
   LogOut,
   PanelLeftClose,
@@ -27,6 +29,7 @@ type NavLink = {
   label: string;
   icon: LucideIcon;
   roles: UserRole[];
+  requiresSchoolUpload?: boolean;
 };
 
 const NAV_LINKS: NavLink[] = [
@@ -35,6 +38,20 @@ const NAV_LINKS: NavLink[] = [
     label: "Dashboard",
     icon: LayoutDashboard,
     roles: ["admin", "moderator"],
+  },
+  {
+    href: "/school/review",
+    label: "Review queue",
+    icon: ClipboardList,
+    roles: ["admin", "moderator"],
+    requiresSchoolUpload: true,
+  },
+  {
+    href: "/school/submissions",
+    label: "My Submissions",
+    icon: FileText,
+    roles: ["admin", "moderator"],
+    requiresSchoolUpload: true,
   },
   {
     href: "/admin/demo",
@@ -54,6 +71,7 @@ export function AdminSidebar({
   role,
   email,
   profileName,
+  isSchoolUploadEnabled = false,
   isCollapsed,
   isMobileOpen,
   isNarrowViewport,
@@ -64,6 +82,7 @@ export function AdminSidebar({
   role: UserRole;
   email: string;
   profileName: string;
+  isSchoolUploadEnabled?: boolean;
   isCollapsed: boolean;
   isMobileOpen: boolean;
   isNarrowViewport: boolean;
@@ -126,7 +145,11 @@ export function AdminSidebar({
       {/* Navigation */}
       <nav className={styles.nav} aria-label="Admin navigation">
         <ul role="list" className={styles.navList}>
-          {NAV_LINKS.filter((link) => link.roles.includes(role)).map(
+          {NAV_LINKS.filter(
+            (link) =>
+              link.roles.includes(role)
+              && (!link.requiresSchoolUpload || isSchoolUploadEnabled),
+          ).map(
             ({ href, label, icon: Icon }) => {
               const isActive =
                 pathname === href || pathname.startsWith(href + "/");
@@ -154,7 +177,7 @@ export function AdminSidebar({
         <div className={styles.footerActions}>
           {/* Row 1: Contribute — full width */}
           <Link
-            href="/upload"
+            href={isSchoolUploadEnabled ? "/school/upload" : "/upload"}
             className={styles.contributeStrip}
             aria-label="Contribute a thesis"
             title="Contribute"

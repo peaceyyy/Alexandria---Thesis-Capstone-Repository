@@ -1,9 +1,11 @@
 import { Suspense } from "react";
+import { redirect } from "next/navigation";
 import ThesesBrowser, {
   type BrowseThesisItem,
 } from "@/components/layout/theses-browser";
 import { getCurrentUser } from "@/lib/services/auth-service";
 import { listOwnSubmissions } from "@/lib/services/review-service";
+import { listOwnSchoolSubmissions } from "@/lib/services/school-submission-service";
 import { getTheses } from "@/lib/services/thesis-service";
 import { isSchoolThesisBrowseEnabled } from "@/lib/services/school-thesis-browse";
 import { isSchoolThesisUploadEnabled } from "@/lib/services/school-thesis-upload-config";
@@ -46,14 +48,19 @@ export default async function HomePage({
   const params = await searchParams;
   const parsed = publicThesisSearchSchema.parse(params);
   
-  const userResult = await getCurrentUser();
+  const [userResult, isSchoolUploadEnabled] = await Promise.all([
+    getCurrentUser(),
+    isSchoolThesisUploadEnabled(),
+  ]);
   const user = userResult.data;
   const requestedOwnSubmissions = parsed.mine === "1";
+  if (requestedOwnSubmissions && isSchoolUploadEnabled) {
+    redirect("/school/submissions");
+  }
   const showOwnSubmissions = requestedOwnSubmissions && Boolean(user);
   const isScratchBrowse = !showOwnSubmissions && await isSchoolThesisBrowseEnabled();
-  const isSchoolUploadEnabled = await isSchoolThesisUploadEnabled();
 
-  const [researchResult, ownSubmissionsResult, flaggedSubmissionsResult] =
+  const [researchResult, ownSubmissionsResult, flaggedSubmissionsResult, schoolSubmissionsResult] =
     await Promise.all([
       showOwnSubmissions
         ? Promise.resolve(null)
@@ -71,7 +78,12 @@ export default async function HomePage({
       showOwnSubmissions
         ? listOwnSubmissions({ q: parsed.q, status: parsed.status ?? "all" })
         : Promise.resolve(null),
-      user ? listOwnSubmissions({ status: "flagged" }) : Promise.resolve(null),
+      user && !isSchoolUploadEnabled
+        ? listOwnSubmissions({ status: "flagged" })
+        : Promise.resolve(null),
+      user && isSchoolUploadEnabled
+        ? listOwnSchoolSubmissions()
+        : Promise.resolve(null),
     ]);
 
   const role = user?.role ?? null;
@@ -85,7 +97,9 @@ export default async function HomePage({
       ? activeError.message
       : "Research results could not be loaded. Please try again."
     : null;
-  const flaggedSubmissionCount = flaggedSubmissionsResult?.data?.length ?? 0;
+  const flaggedSubmissionCount = isSchoolUploadEnabled
+    ? (schoolSubmissionsResult?.data?.filter((item) => item.reviewStatus === "flagged").length ?? 0)
+    : (flaggedSubmissionsResult?.data?.length ?? 0);
   const query = firstValue(parsed.q);
 
   return (

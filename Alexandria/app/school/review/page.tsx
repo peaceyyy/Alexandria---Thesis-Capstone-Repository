@@ -88,7 +88,7 @@ export default async function SchoolReviewQueuePage({
           <div className="mx-auto w-full max-w-5xl">
             <div className="border-b border-[var(--color-separator)] pb-4">
               <h1 className="text-xl font-extrabold tracking-tight text-[var(--color-text)]">
-                School Staging Review Queue
+                Review Queue
               </h1>
               <p className="mt-1 text-sm text-[var(--color-text-muted)]">
                 {viewer.role === "admin"

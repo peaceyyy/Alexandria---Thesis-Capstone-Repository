@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { ProfilePage } from "./_components/profile-page";
 import { AdminLayoutWrapper } from "@/components/admin/admin-layout-wrapper";
 import { getCurrentUser } from "@/lib/services/auth-service";
+import { isSchoolThesisUploadEnabled } from "@/lib/services/school-thesis-upload-config";
 
 export const metadata: Metadata = {
   title: "Profile",
@@ -14,9 +15,10 @@ export default async function ProfileRoute({
 }: {
   searchParams: Promise<{ error?: string | string[] }>;
 }) {
-  const [userResult, params] = await Promise.all([
+  const [userResult, params, isSchoolUploadEnabled] = await Promise.all([
     getCurrentUser(),
     searchParams,
+    isSchoolThesisUploadEnabled(),
   ]);
 
   if (userResult.error?.code === "ACCOUNT_DEACTIVATED") {
@@ -43,6 +45,7 @@ export default async function ProfileRoute({
         role={userResult.data.role}
         email={userResult.data.email}
         profileName={userResult.data.profile_name}
+        isSchoolUploadEnabled={isSchoolUploadEnabled}
       >
         {profile}
       </AdminLayoutWrapper>

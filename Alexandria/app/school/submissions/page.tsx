@@ -42,6 +42,7 @@ export default async function SchoolSubmissionsPage() {
   const user = userResult.data;
   const submissionsResult = await listOwnSchoolSubmissions();
   const items = submissionsResult.data ?? [];
+  const flaggedCount = items.filter((item) => item.reviewStatus === "flagged").length;
 
   return (
     <main className="min-h-screen bg-[var(--color-bg)] text-[var(--color-text)] xl:h-screen xl:overflow-hidden">
@@ -52,6 +53,7 @@ export default async function SchoolSubmissionsPage() {
         <WorkspaceSidebar
           role={user.role}
           profileName={user.profile_name}
+          flaggedSubmissionCount={flaggedCount}
           isSchoolUploadEnabled
         />
 
@@ -60,7 +62,7 @@ export default async function SchoolSubmissionsPage() {
             <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--color-separator)] pb-4">
               <div>
                 <h1 className="text-xl font-extrabold tracking-tight text-[var(--color-text)]">
-                  School Staging Submissions
+                  My Submissions
                 </h1>
                 <p className="mt-1 text-sm text-[var(--color-text-muted)]">
                   Records submitted directly to DCISM PostgreSQL and private staging PDF storage.
@@ -71,7 +73,7 @@ export default async function SchoolSubmissionsPage() {
                 className="inline-flex h-9 items-center gap-2 rounded-md bg-[var(--color-brand)] px-4 text-sm font-semibold text-white transition-colors hover:bg-[var(--color-brand-bright)]"
               >
                 <Plus size={15} aria-hidden />
-                Submit to school
+                Contribute
               </Link>
             </div>
 
