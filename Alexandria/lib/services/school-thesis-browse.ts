@@ -4,63 +4,58 @@ import { headers } from "next/headers";
 import postgres from "postgres";
 import { cache } from "react";
 import type { ProjectProgress } from "../domain/progress-policy";
+import {
+  formatResolvedBackendLog,
+  getSchoolPostgresTarget,
+} from "./school-postgres-config";
 import type { ThesisBrowseFilters, ThesisCardQueryRow } from "./types";
+
+export { getSchoolPostgresTarget };
 
 const STAGING_HOST = "alexandria-staging.dcism.org";
 const LOCALHOST_DEV_HOST_PATTERN = /^((localhost|127\.0\.0\.1|\[::1\])(:\d+)?)$/;
-const DEFAULT_POSTGRES_HOST = "localhost";
-const DEFAULT_POSTGRES_PORT = 5432;
+const loggedBackendModes = new Set<string>();
+
+function logResolvedBackendModeOnce(enabled: boolean, requestHost: string | null) {
+  if (process.env.VITEST === "true") {
+    return;
+  }
+
+  const message = formatResolvedBackendLog({ enabled, requestHost });
+  if (!loggedBackendModes.has(message)) {
+    loggedBackendModes.add(message);
+    console.info(message);
+  }
+}
 
 export const isSchoolThesisBrowseEnabled = cache(async () => {
-  if (process.env.DCISM_POSTGRES_BROWSE_ENABLED !== "true") return false;
+  if (process.env.DCISM_POSTGRES_BROWSE_ENABLED !== "true") {
+    logResolvedBackendModeOnce(false, null);
+    return false;
+  }
 
-  const host = (await headers()).get("host")?.toLowerCase();
-  if (!host) return false;
+  const host = (await headers()).get("host")?.toLowerCase() ?? null;
+  if (!host) {
+    logResolvedBackendModeOnce(false, null);
+    return false;
+  }
   if (host === STAGING_HOST || host === `${STAGING_HOST}:443`) {
+    logResolvedBackendModeOnce(true, host);
     return true;
   }
 
   if (
     process.env.NODE_ENV !== "production" &&
-    process.env.DCISM_POSTGRES_ALLOW_LOCALHOST === "true"
+    process.env.DCISM_POSTGRES_ALLOW_LOCALHOST === "true" &&
+    LOCALHOST_DEV_HOST_PATTERN.test(host)
   ) {
-    return LOCALHOST_DEV_HOST_PATTERN.test(host);
+    logResolvedBackendModeOnce(true, host);
+    return true;
   }
 
+  logResolvedBackendModeOnce(false, host);
   return false;
 });
-
-/**
- * Resolve the DCISM PostgreSQL host and port from environment variables.
- * Blank values fall back to localhost:5432; non-empty invalid values throw.
- */
-export function getSchoolPostgresTarget(): { host: string; port: number } {
-  const rawHost = process.env.DCISM_POSTGRES_HOST?.trim();
-  let host = DEFAULT_POSTGRES_HOST;
-  if (rawHost) {
-    if (/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(rawHost) || /[\s/]/.test(rawHost)) {
-      throw new Error(
-        "DCISM_POSTGRES_HOST must be a bare hostname or IP without a protocol or path.",
-      );
-    }
-    host = rawHost;
-  }
-
-  const rawPort = process.env.DCISM_POSTGRES_PORT?.trim();
-  let port = DEFAULT_POSTGRES_PORT;
-  if (rawPort) {
-    if (!/^\d+$/.test(rawPort)) {
-      throw new Error("DCISM_POSTGRES_PORT must be a base-10 integer between 1 and 65535.");
-    }
-    const parsedPort = Number(rawPort);
-    if (!Number.isSafeInteger(parsedPort) || parsedPort < 1 || parsedPort > 65535) {
-      throw new Error("DCISM_POSTGRES_PORT must be a base-10 integer between 1 and 65535.");
-    }
-    port = parsedPort;
-  }
-
-  return { host, port };
-}
 
 let pool: ReturnType<typeof postgres> | undefined;
 

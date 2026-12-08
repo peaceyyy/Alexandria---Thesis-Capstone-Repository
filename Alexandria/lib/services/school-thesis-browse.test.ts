@@ -1,6 +1,10 @@
 import { headers } from "next/headers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  formatResolvedBackendLog,
+  formatStartupBackendLog,
+} from "./school-postgres-config";
+import {
   getSchoolPostgresTarget,
   isSchoolThesisBrowseEnabled,
 } from "./school-thesis-browse";
@@ -135,4 +139,54 @@ describe("getSchoolPostgresTarget", () => {
       expect(() => getSchoolPostgresTarget()).toThrow(/DCISM_POSTGRES_PORT/);
     },
   );
+});
+
+describe("backend mode log formatting", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("reports Supabase at startup when DCISM_POSTGRES_BROWSE_ENABLED is unset or false", () => {
+    vi.stubEnv("DCISM_POSTGRES_BROWSE_ENABLED", "");
+    expect(formatStartupBackendLog()).toContain("Startup backend config: Supabase");
+
+    vi.stubEnv("DCISM_POSTGRES_BROWSE_ENABLED", "false");
+    expect(formatStartupBackendLog()).toContain(
+      "Startup backend config: Supabase (DCISM_POSTGRES_BROWSE_ENABLED=false)",
+    );
+  });
+
+  it("reports DCISM Postgres target and write mode at startup without throwing on invalid target", () => {
+    vi.stubEnv("DCISM_POSTGRES_BROWSE_ENABLED", "true");
+    vi.stubEnv("DCISM_POSTGRES_UPLOAD_ENABLED", "true");
+    vi.stubEnv("DCISM_POSTGRES_ALLOW_LOCALHOST", "true");
+    vi.stubEnv("DCISM_POSTGRES_HOST", "127.0.0.1");
+    vi.stubEnv("DCISM_POSTGRES_PORT", "15432");
+
+    expect(formatStartupBackendLog()).toBe(
+      "[alexandria] Startup backend config: DCISM Postgres candidate (target=127.0.0.1:15432, write=enabled, allowLocalhost=true) | Auth: Supabase",
+    );
+
+    vi.stubEnv("DCISM_POSTGRES_HOST", "postgres://bad-host");
+    expect(formatStartupBackendLog()).toContain("target=invalid (");
+  });
+
+  it("explains resolved DCISM Postgres vs host-rejected Supabase fallback", () => {
+    vi.stubEnv("DCISM_POSTGRES_BROWSE_ENABLED", "true");
+    vi.stubEnv("DCISM_POSTGRES_UPLOAD_ENABLED", "false");
+    vi.stubEnv("DCISM_POSTGRES_ALLOW_LOCALHOST", "false");
+    vi.stubEnv("NODE_ENV", "development");
+
+    expect(
+      formatResolvedBackendLog({ enabled: true, requestHost: "localhost:3000" }),
+    ).toBe(
+      "[alexandria] Active thesis backend: DCISM Postgres (requestHost=localhost:3000, target=localhost:5432, write=read-only) | Auth: Supabase",
+    );
+
+    expect(
+      formatResolvedBackendLog({ enabled: false, requestHost: "localhost:3000" }),
+    ).toBe(
+      "[alexandria] Active thesis backend: Supabase (DCISM_POSTGRES_BROWSE_ENABLED=true, but requestHost=localhost:3000 is not allowed; allowLocalhost=false, NODE_ENV=development) | Auth: Supabase",
+    );
+  });
 });
