@@ -7,13 +7,60 @@ import type { ProjectProgress } from "../domain/progress-policy";
 import type { ThesisBrowseFilters, ThesisCardQueryRow } from "./types";
 
 const STAGING_HOST = "alexandria-staging.dcism.org";
+const LOCALHOST_DEV_HOST_PATTERN = /^((localhost|127\.0\.0\.1|\[::1\])(:\d+)?)$/;
+const DEFAULT_POSTGRES_HOST = "localhost";
+const DEFAULT_POSTGRES_PORT = 5432;
 
 export const isSchoolThesisBrowseEnabled = cache(async () => {
   if (process.env.DCISM_POSTGRES_BROWSE_ENABLED !== "true") return false;
 
   const host = (await headers()).get("host")?.toLowerCase();
-  return host === STAGING_HOST || host === `${STAGING_HOST}:443`;
+  if (!host) return false;
+  if (host === STAGING_HOST || host === `${STAGING_HOST}:443`) {
+    return true;
+  }
+
+  if (
+    process.env.NODE_ENV !== "production" &&
+    process.env.DCISM_POSTGRES_ALLOW_LOCALHOST === "true"
+  ) {
+    return LOCALHOST_DEV_HOST_PATTERN.test(host);
+  }
+
+  return false;
 });
+
+/**
+ * Resolve the DCISM PostgreSQL host and port from environment variables.
+ * Blank values fall back to localhost:5432; non-empty invalid values throw.
+ */
+export function getSchoolPostgresTarget(): { host: string; port: number } {
+  const rawHost = process.env.DCISM_POSTGRES_HOST?.trim();
+  let host = DEFAULT_POSTGRES_HOST;
+  if (rawHost) {
+    if (/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(rawHost) || /[\s/]/.test(rawHost)) {
+      throw new Error(
+        "DCISM_POSTGRES_HOST must be a bare hostname or IP without a protocol or path.",
+      );
+    }
+    host = rawHost;
+  }
+
+  const rawPort = process.env.DCISM_POSTGRES_PORT?.trim();
+  let port = DEFAULT_POSTGRES_PORT;
+  if (rawPort) {
+    if (!/^\d+$/.test(rawPort)) {
+      throw new Error("DCISM_POSTGRES_PORT must be a base-10 integer between 1 and 65535.");
+    }
+    const parsedPort = Number(rawPort);
+    if (!Number.isSafeInteger(parsedPort) || parsedPort < 1 || parsedPort > 65535) {
+      throw new Error("DCISM_POSTGRES_PORT must be a base-10 integer between 1 and 65535.");
+    }
+    port = parsedPort;
+  }
+
+  return { host, port };
+}
 
 let pool: ReturnType<typeof postgres> | undefined;
 
@@ -27,9 +74,10 @@ export function getSchoolPool() {
     throw new Error("The DCISM read-only browse login is not configured.");
   }
 
+  const { host, port } = getSchoolPostgresTarget();
   pool = postgres({
-    host: "localhost",
-    port: 5432,
+    host,
+    port,
     database,
     user,
     password,

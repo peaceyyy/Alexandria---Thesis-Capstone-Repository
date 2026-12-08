@@ -2,7 +2,10 @@ import "server-only";
 
 import postgres from "postgres";
 import { cache } from "react";
-import { isSchoolThesisBrowseEnabled } from "./school-thesis-browse";
+import {
+  getSchoolPostgresTarget,
+  isSchoolThesisBrowseEnabled,
+} from "./school-thesis-browse";
 
 let writePool: ReturnType<typeof postgres> | undefined;
 
@@ -21,9 +24,10 @@ export function getSchoolWritePool() {
     throw new Error("The DCISM scoped write login is not configured.");
   }
 
+  const { host, port } = getSchoolPostgresTarget();
   writePool = postgres({
-    host: "localhost",
-    port: 5432,
+    host,
+    port,
     database,
     user,
     password,
