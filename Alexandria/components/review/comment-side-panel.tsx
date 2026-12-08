@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, MessageSquare, Send, X } from "lucide-react";
+import { ChevronDown, MessageSquare, Send, Trash2, X } from "lucide-react";
 import { createPortal } from "react-dom";
 import type { ReviewComment, ReviewFieldKey } from "./types";
 import { REVIEW_FIELD_LABEL } from "./types";
@@ -41,6 +41,9 @@ export interface CommentSidePanelProps {
   comments: ReviewComment[];
   canComment: boolean;
   onAddComment: (fieldKey: ReviewFieldKey, comment: string) => void;
+  onDeleteComment?: (commentId: number) => void;
+  canDeleteComment?: (comment: ReviewComment) => boolean;
+  isDeleting?: boolean;
   onClose: () => void;
 }
 
@@ -61,6 +64,9 @@ function CommentSidePanelContent({
   comments,
   canComment,
   onAddComment,
+  onDeleteComment,
+  canDeleteComment,
+  isDeleting = false,
   onClose,
 }: CommentSidePanelProps) {
   const [draft, setDraft] = useState("");
@@ -199,6 +205,18 @@ function CommentSidePanelContent({
                       );
                     })()}
                   </div>
+                  {onDeleteComment && (canDeleteComment ? canDeleteComment(c) : true) && (
+                    <button
+                      type="button"
+                      className={styles.deleteBtn}
+                      onClick={() => onDeleteComment(c.id)}
+                      disabled={isDeleting}
+                      aria-label={`Remove comment by ${c.createdByName}`}
+                      title="Remove comment"
+                    >
+                      <Trash2 size={12} aria-hidden />
+                    </button>
+                  )}
                 </div>
                 <p className={styles.commentText}>{c.comment}</p>
               </div>

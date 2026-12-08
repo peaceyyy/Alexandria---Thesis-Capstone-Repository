@@ -64,6 +64,7 @@ export default async function ReviewDetailPage({
     <ReviewDetailClient
       initialSubmission={submission}
       viewerRole={viewer.role as "admin" | "moderator"}
+      viewerId={viewer.id}
     />
   );
 }

@@ -34,11 +34,13 @@ import type { ReviewFieldKey } from "@/components/review/types";
 import {
   addReviewComment,
   adminUpdateSubmissionMetadata,
+  deleteReviewComment,
   finalizeReviewAcceptance,
   getReviewSubmission,
   replaceTeaserThumbnail,
   setReviewStatus,
 } from "@/lib/services/review-service";
+import { getCorrectionSummary } from "@/lib/review/correction-state";
 import type {
   ReviewStatus,
   ReviewSubmission,
@@ -247,6 +249,7 @@ function Chip({
 
 export type ReviewDetailActions = {
   addReviewComment: typeof addReviewComment;
+  deleteReviewComment?: typeof deleteReviewComment;
   getReviewSubmission: typeof getReviewSubmission;
   setReviewStatus: typeof setReviewStatus;
   finalizeReviewAcceptance: typeof finalizeReviewAcceptance;
@@ -257,6 +260,7 @@ export type ReviewDetailActions = {
 export function ReviewDetailClient({
   initialSubmission,
   viewerRole,
+  viewerId,
   backHref = "/admin/dashboard?status=for_review",
   backLabel = "Back to dashboard",
   showTeaserSection = true,
@@ -265,6 +269,7 @@ export function ReviewDetailClient({
 }: {
   initialSubmission: ReviewSubmission;
   viewerRole: Extract<UserRole, "admin" | "moderator">;
+  viewerId?: string;
   backHref?: string;
   backLabel?: string;
   showTeaserSection?: boolean;
@@ -273,6 +278,7 @@ export function ReviewDetailClient({
 }) {
   const reviewActions = actions ?? {
     addReviewComment,
+    deleteReviewComment,
     getReviewSubmission,
     setReviewStatus,
     finalizeReviewAcceptance,
@@ -325,6 +331,35 @@ export function ReviewDetailClient({
       setIsActionPending(false);
     },
     [submission.id],
+  );
+
+  const handleDeleteComment = useCallback(
+    async (commentId: number) => {
+      if (!reviewActions.deleteReviewComment) {
+        return;
+      }
+
+      setIsActionPending(true);
+      setActionError(null);
+
+      const deleteResult = await reviewActions.deleteReviewComment({
+        thesisId: submission.id,
+        commentId,
+      });
+
+      if (deleteResult.error) {
+        setActionError(deleteResult.error.message);
+        setIsActionPending(false);
+        return;
+      }
+
+      setSubmission((prev) => ({
+        ...prev,
+        fieldComments: prev.fieldComments.filter((comment) => comment.id !== commentId),
+      }));
+      setIsActionPending(false);
+    },
+    [reviewActions, submission.id],
   );
 
   const handleDecision = useCallback(
@@ -678,6 +713,10 @@ export function ReviewDetailClient({
                 }
                 isAdminDirectEditing={isAdminDirectEditing}
                 isMetadataEditActive={isAdminDirectEditing}
+                pendingRevisionCommentCount={
+                  getCorrectionSummary(submission.fieldComments)
+                    .pendingRevisionCommentCount
+                }
               />
 
               <div
@@ -1436,6 +1475,15 @@ export function ReviewDetailClient({
         comments={submission.fieldComments}
         canComment={canComment && !isActionPending}
         onAddComment={handleAddComment}
+        onDeleteComment={
+          reviewActions.deleteReviewComment ? handleDeleteComment : undefined
+        }
+        canDeleteComment={(comment) =>
+          canComment &&
+          (viewerRole === "admin" ||
+            (Boolean(viewerId) && comment.createdByUserId === viewerId))
+        }
+        isDeleting={isActionPending}
         onClose={() => setActiveCommentField(null)}
       />
     </div>

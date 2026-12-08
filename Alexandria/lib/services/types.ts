@@ -431,6 +431,10 @@ export type AddReviewCommentInput = {
   fieldKey: ReviewFieldKey;
   comment: string;
 };
+export type DeleteReviewCommentInput = {
+  thesisId: number;
+  commentId: number;
+};
 export type SetReviewStatusInput = {
   thesisId: number;
   nextStatus: Extract<ReviewStatus, "for_review" | "flagged" | "accepted" | "trashed">;

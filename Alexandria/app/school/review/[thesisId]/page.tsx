@@ -5,6 +5,7 @@ import { getCurrentUser } from "@/lib/services/auth-service";
 import {
   addSchoolReviewComment,
   adminUpdateSchoolSubmissionMetadata,
+  deleteSchoolReviewComment,
   finalizeSchoolReviewAcceptance,
   getSchoolReviewSubmission,
   setSchoolReviewStatus,
@@ -69,12 +70,14 @@ export default async function SchoolReviewDetailPage({
       <ReviewDetailClient
         initialSubmission={submission}
         viewerRole={viewer.role}
+        viewerId={viewer.id}
         backHref="/school/review"
         backLabel="Back to queue"
         showTeaserSection={false}
         canCommentOverride={!isModeratorOwnSubmission}
         actions={{
           addReviewComment: addSchoolReviewComment,
+          deleteReviewComment: deleteSchoolReviewComment,
           getReviewSubmission: getSchoolReviewSubmission,
           setReviewStatus: setSchoolReviewStatus,
           finalizeReviewAcceptance: finalizeSchoolReviewAcceptance,

@@ -7,6 +7,8 @@ import { makeError } from "./result";
 import {
   addSchoolReviewComment,
   adminUpdateSchoolSubmissionMetadata,
+  deleteSchoolReviewComment,
+  finalizeSchoolReviewAcceptance,
   getOwnSchoolSubmissionForCorrection,
   listSchoolReviewSubmissions,
   resubmitFlaggedSchoolSubmission,
@@ -388,5 +390,214 @@ describe("school-review-service", () => {
     expect(result.error?.code).toBe("FORBIDDEN");
     expect(await readdir(tempRoot)).toEqual([oldKey]);
     consoleSpy.mockRestore();
+  });
+
+  it("allows a moderator author or an admin to delete a review comment while under review", async () => {
+    const moderator = makeUser({
+      id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      role: "moderator",
+    });
+    vi.mocked(requireRole).mockResolvedValue(moderator);
+
+    const txCalls: unknown[] = [];
+    const sqlMock = Object.assign(vi.fn(), {
+      begin: vi.fn(async (callback: (tx: unknown) => Promise<unknown>) => {
+        let step = 0;
+        const txFn = vi.fn(async (...args: unknown[]) => {
+          txCalls.push(args);
+          step += 1;
+          if (step === 1) return [makeDbThesis({ review_status: "for_review" })];
+          if (step === 2) {
+            return [{ id: 11, thesis_id: 7, created_by_user_id: moderator.id }];
+          }
+          if (step === 3) return [{ id: 11 }];
+          return [];
+        });
+        return callback(txFn);
+      }),
+    });
+    vi.mocked(getSchoolWritePool).mockReturnValue(sqlMock as never);
+
+    const result = await deleteSchoolReviewComment({ thesisId: 7, commentId: 11 });
+
+    expect(result).toEqual({
+      data: { id: 11, thesisId: 7 },
+      error: null,
+    });
+    expect(txCalls).toHaveLength(3);
+  });
+
+  it("blocks a moderator from deleting another reviewer's comment or comments on their own submission", async () => {
+    const moderator = makeUser({
+      id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      role: "moderator",
+    });
+    vi.mocked(requireRole).mockResolvedValue(moderator);
+
+    const otherAuthorPool = Object.assign(vi.fn(), {
+      begin: vi.fn(async (callback: (tx: unknown) => Promise<unknown>) => {
+        let step = 0;
+        const txFn = vi.fn(async () => {
+          step += 1;
+          if (step === 1) return [makeDbThesis({ review_status: "for_review" })];
+          if (step === 2) {
+            return [{ id: 11, thesis_id: 7, created_by_user_id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc" }];
+          }
+          return [];
+        });
+        return callback(txFn);
+      }),
+    });
+    vi.mocked(getSchoolWritePool).mockReturnValue(otherAuthorPool as never);
+
+    const otherAuthorResult = await deleteSchoolReviewComment({ thesisId: 7, commentId: 11 });
+    expect(otherAuthorResult.error?.code).toBe("FORBIDDEN");
+
+    const ownThesisPool = Object.assign(vi.fn(), {
+      begin: vi.fn(async (callback: (tx: unknown) => Promise<unknown>) => {
+        const txFn = vi.fn(async () => [
+          makeDbThesis({ review_status: "for_review", submitted_by_user_id: moderator.id }),
+        ]);
+        return callback(txFn);
+      }),
+    });
+    vi.mocked(getSchoolWritePool).mockReturnValue(ownThesisPool as never);
+
+    const ownThesisResult = await deleteSchoolReviewComment({ thesisId: 7, commentId: 11 });
+    expect(ownThesisResult.error?.code).toBe("FORBIDDEN");
+  });
+
+  it("rejects deleting a comment when the thesis is already accepted or the comment is missing", async () => {
+    const admin = makeUser({
+      id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+      role: "admin",
+    });
+    vi.mocked(requireRole).mockResolvedValue(admin);
+
+    const acceptedPool = Object.assign(vi.fn(), {
+      begin: vi.fn(async (callback: (tx: unknown) => Promise<unknown>) => {
+        const txFn = vi.fn(async () => [makeDbThesis({ review_status: "accepted" })]);
+        return callback(txFn);
+      }),
+    });
+    vi.mocked(getSchoolWritePool).mockReturnValue(acceptedPool as never);
+
+    const acceptedResult = await deleteSchoolReviewComment({ thesisId: 7, commentId: 11 });
+    expect(acceptedResult.error?.code).toBe("VALIDATION_FAILED");
+
+    const missingPool = Object.assign(vi.fn(), {
+      begin: vi.fn(async (callback: (tx: unknown) => Promise<unknown>) => {
+        let step = 0;
+        const txFn = vi.fn(async () => {
+          step += 1;
+          if (step === 1) return [makeDbThesis({ review_status: "for_review" })];
+          return [];
+        });
+        return callback(txFn);
+      }),
+    });
+    vi.mocked(getSchoolWritePool).mockReturnValue(missingPool as never);
+
+    const missingResult = await deleteSchoolReviewComment({ thesisId: 7, commentId: 999 });
+    expect(missingResult.error?.code).toBe("NOT_FOUND");
+  });
+
+  it("blocks finalizeSchoolReviewAcceptance when unresolved revision comments exist", async () => {
+    const admin = makeUser({
+      id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+      role: "admin",
+    });
+    vi.mocked(requireRole).mockResolvedValue(admin);
+
+    const sqlMock = Object.assign(
+      vi.fn(async () => [{ id: 11 }]),
+      {
+        begin: vi.fn(),
+      },
+    );
+    vi.mocked(getSchoolWritePool).mockReturnValue(sqlMock as never);
+
+    const result = await finalizeSchoolReviewAcceptance(7);
+
+    expect(result).toEqual({
+      data: null,
+      error: {
+        code: "VALIDATION_FAILED",
+        message: "Resolve or remove all revision comments before approving this submission.",
+      },
+    });
+    expect(sqlMock.begin).not.toHaveBeenCalled();
+  });
+
+  it("preserves a resolved comment on directly edited fields and resolves existing comments on those fields", async () => {
+    const admin = makeUser({
+      id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+      role: "admin",
+    });
+    vi.mocked(requireRole).mockResolvedValue(admin);
+
+    const txQueries: Array<{ query: string; values: unknown[] }> = [];
+    const sqlMock = Object.assign(
+      vi.fn(async (strings: TemplateStringsArray) => {
+        const sqlText = strings.join("?");
+        if (sqlText.includes("FROM alexandria_scratch.theses")) {
+          return [makeDbThesis({ study_type: "capstone" })];
+        }
+        if (sqlText.includes("FROM alexandria_scratch.thesis_review_comments")) {
+          return [
+            {
+              id: 21,
+              thesis_id: 7,
+              field_key: "study_type",
+              comment: "Admin metadata correction: Mistyped",
+              created_by_user_id: admin.id,
+              addressed_at: "2026-12-08T11:30:00.000Z",
+              addressed_by_user_id: admin.id,
+              member_revised_at: "2026-12-08T11:30:00.000Z",
+              created_at: "2026-12-08T11:30:00.000Z",
+            },
+          ];
+        }
+        return [];
+      }),
+      {
+        begin: vi.fn(async (callback: (tx: unknown) => Promise<unknown>) => {
+          let step = 0;
+          const txFn = vi.fn(async (strings: TemplateStringsArray, ...values: unknown[]) => {
+            txQueries.push({ query: strings.join("?"), values });
+            step += 1;
+            if (step === 1) {
+              return [makeDbThesis({ review_status: "for_review", study_type: "thesis" })];
+            }
+            return [];
+          });
+          return callback(txFn);
+        }),
+      },
+    );
+    vi.mocked(getSchoolWritePool).mockReturnValue(sqlMock as never);
+
+    const result = await adminUpdateSchoolSubmissionMetadata({
+      thesisId: 7,
+      values: {
+        title: "Alexandria QA Campus Room Finder",
+        study_type: "capstone",
+      },
+      correctionReason: "Mistyped",
+    });
+
+    expect(result.error).toBeNull();
+    const resolveUpdate = txQueries.find((entry) =>
+      entry.query.includes("UPDATE alexandria_scratch.thesis_review_comments"),
+    );
+    expect(resolveUpdate).toBeDefined();
+
+    const commentInsert = txQueries.find((entry) =>
+      entry.query.includes("INSERT INTO alexandria_scratch.thesis_review_comments"),
+    );
+    expect(commentInsert).toBeDefined();
+    expect(commentInsert?.values).toContain("study_type");
+    expect(commentInsert?.values).toContain("Admin metadata correction: Mistyped");
+    expect(commentInsert?.values).not.toContain("title");
   });
 });

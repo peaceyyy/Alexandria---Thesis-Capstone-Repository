@@ -18,6 +18,7 @@ import {
 } from "../upload/file-validation";
 import { isDepartment } from "../domain/departments";
 import { getProgressRequirementErrors, isProjectProgress, type ProjectProgress } from "../domain/progress-policy";
+import { getDirectlyEditedReviewFieldKeys } from "../review/correction-state";
 import {
   isResearchAreaId,
   isSerializedResearchAreaIds,
@@ -32,6 +33,7 @@ import {
 import type {
   AddReviewCommentInput,
   AdminUpdateSubmissionMetadataInput,
+  DeleteReviewCommentInput,
   MySubmissionListItem,
   OwnSubmissionListParams,
   ReviewAuditEvent,
@@ -1111,6 +1113,102 @@ export async function addReviewComment(
   }
 }
 
+export async function deleteReviewComment(
+  input: DeleteReviewCommentInput,
+): Promise<ServiceResult<{ id: number; thesisId: number }>> {
+  try {
+    const validationError = validateThesisId(input.thesisId);
+    if (validationError) {
+      return err(validationError);
+    }
+    if (!Number.isSafeInteger(input.commentId) || input.commentId < 1) {
+      return err(makeError("VALIDATION_FAILED", "A valid comment id is required."));
+    }
+
+    const reviewer = await requireRole(["admin", "moderator"]);
+    const admin = createAdminClient();
+
+    const { data: thesis, error: thesisError } = await admin
+      .from("theses")
+      .select("id, review_status, submitted_by_user_id")
+      .eq("id", input.thesisId)
+      .maybeSingle();
+
+    if (thesisError) {
+      return err(mutationError(thesisError, "The thesis could not be loaded."));
+    }
+    if (!thesis) {
+      return err(makeError("NOT_FOUND", "Thesis not found."));
+    }
+
+    if (
+      reviewer.role === "moderator" &&
+      thesis.submitted_by_user_id === reviewer.id
+    ) {
+      return err(
+        makeError(
+          "FORBIDDEN",
+          "Moderators cannot review or modify comments on their own submissions.",
+        ),
+      );
+    }
+
+    if (
+      thesis.review_status !== "for_review" &&
+      thesis.review_status !== "flagged"
+    ) {
+      return err(
+        makeError(
+          "VALIDATION_FAILED",
+          "Comments can only be removed while a submission is under review or flagged.",
+        ),
+      );
+    }
+
+    const { data: existingComment, error: commentError } = await admin
+      .from("thesis_review_comments")
+      .select("id, thesis_id, created_by_user_id")
+      .eq("id", input.commentId)
+      .eq("thesis_id", input.thesisId)
+      .maybeSingle();
+
+    if (commentError) {
+      return err(mutationError(commentError, "The review comment could not be loaded."));
+    }
+    if (!existingComment) {
+      return err(makeError("NOT_FOUND", "Review comment not found."));
+    }
+
+    if (
+      reviewer.role !== "admin" &&
+      existingComment.created_by_user_id !== reviewer.id
+    ) {
+      return err(
+        makeError(
+          "FORBIDDEN",
+          "Only the comment author or an administrator can remove this comment.",
+        ),
+      );
+    }
+
+    const { error: deleteError } = await admin
+      .from("thesis_review_comments")
+      .delete()
+      .eq("id", input.commentId)
+      .eq("thesis_id", input.thesisId);
+
+    if (deleteError) {
+      return err(mutationError(deleteError, "The review comment could not be removed."));
+    }
+
+    return ok({ id: input.commentId, thesisId: input.thesisId });
+  } catch (error) {
+    return err(
+      normalizeServiceError(error, "The review comment could not be removed."),
+    );
+  }
+}
+
 export async function setReviewStatus(
   input: SetReviewStatusInput,
 ): Promise<ServiceResult<ReviewSubmission>> {
@@ -1185,6 +1283,14 @@ export async function finalizeReviewAcceptance(
     await requireRole(["admin"]);
 
     const submission = await loadReviewSubmission(thesisId);
+    if (submission.fieldComments.some((comment) => comment.memberRevisedAt === null)) {
+      return err(
+        makeError(
+          "VALIDATION_FAILED",
+          "Resolve or remove all revision comments before approving this submission.",
+        ),
+      );
+    }
     if (!isProjectProgress(submission.projectProgress)) {
       return err(makeError("VALIDATION_FAILED", "Set a valid project progress before accepting this submission."));
     }
@@ -1274,7 +1380,7 @@ export async function adminUpdateSubmissionMetadata(
       return err(makeError("VALIDATION_FAILED", "The correction reason must be 500 characters or fewer."));
     }
 
-    await requireRole(["admin"]);
+    const reviewer = await requireRole(["admin"]);
 
     if (input.values.project_progress === "in_progress") {
       const { data: media, error: mediaError } = await createAdminClient()
@@ -1289,6 +1395,50 @@ export async function adminUpdateSubmissionMetadata(
       }
     }
 
+    const previousSubmission = await loadReviewSubmission(input.thesisId);
+    const editedFieldKeys = getDirectlyEditedReviewFieldKeys(
+      {
+        title: previousSubmission.title,
+        department: previousSubmission.department,
+        studyType: previousSubmission.studyType,
+        projectProgress: previousSubmission.projectProgress,
+        proposalApprovedOn: previousSubmission.proposalApprovedOn,
+        publicationDate: previousSubmission.publicationDate,
+        publicationLink: previousSubmission.publicationLink,
+        deploymentLink: previousSubmission.deploymentLink,
+        conference: previousSubmission.conference,
+        researchArea: previousSubmission.researchArea,
+        abstract: previousSubmission.abstract,
+        recommendations: previousSubmission.recommendations,
+        lessonsLearned: previousSubmission.lessonsLearned,
+        authors: previousSubmission.authors,
+        advisers: previousSubmission.advisers,
+        tags: previousSubmission.tags,
+      },
+      {
+        title: input.values.title !== undefined ? input.values.title.trim() : previousSubmission.title,
+        department: input.values.department !== undefined ? input.values.department : previousSubmission.department,
+        studyType: input.values.study_type !== undefined ? input.values.study_type : previousSubmission.studyType,
+        projectProgress: input.values.project_progress !== undefined ? input.values.project_progress : previousSubmission.projectProgress,
+        proposalApprovedOn: input.values.proposal_approved_on !== undefined ? input.values.proposal_approved_on || null : previousSubmission.proposalApprovedOn,
+        publicationDate: input.values.publication_date !== undefined ? input.values.publication_date || null : previousSubmission.publicationDate,
+        publicationLink: input.values.publication_link !== undefined ? input.values.publication_link.trim() || null : previousSubmission.publicationLink,
+        deploymentLink: input.values.deployment_link !== undefined ? input.values.deployment_link?.trim() || null : previousSubmission.deploymentLink,
+        conference: input.values.conference !== undefined ? input.values.conference.trim() || null : previousSubmission.conference,
+        researchArea: input.values.research_area !== undefined ? input.values.research_area || null : previousSubmission.researchArea,
+        abstract: input.values.abstract !== undefined ? input.values.abstract.trim() : previousSubmission.abstract,
+        recommendations: input.values.recommendations !== undefined ? input.values.recommendations.trim() || null : previousSubmission.recommendations,
+        lessonsLearned: input.values.lessons_learned !== undefined ? input.values.lessons_learned.trim() || null : previousSubmission.lessonsLearned,
+        authors: input.values.authors
+          ?.filter((entry) => entry.contribution_role === "author")
+          .map((entry) => entry.display_name.trim()),
+        advisers: input.values.authors
+          ?.filter((entry) => entry.contribution_role === "adviser")
+          .map((entry) => entry.display_name.trim()),
+        tags: input.values.tags?.map((tag) => tag.trim()).filter(Boolean),
+      },
+    );
+
     const supabase = await createClient();
     const { error: rpcError } = await supabase.rpc(
       "admin_update_submission_metadata_with_deployment",
@@ -1301,6 +1451,43 @@ export async function adminUpdateSubmissionMetadata(
 
     if (rpcError) {
       return err(mutationError(rpcError, "The submission metadata could not be corrected."));
+    }
+
+    if (editedFieldKeys.length > 0) {
+      const admin = createAdminClient();
+      const nowIso = new Date().toISOString();
+      const { error: resolveError } = await admin
+        .from("thesis_review_comments")
+        .update({
+          member_revised_at: nowIso,
+          addressed_at: nowIso,
+          addressed_by_user_id: reviewer.id,
+        })
+        .eq("thesis_id", input.thesisId)
+        .in("field_key", editedFieldKeys)
+        .is("member_revised_at", null);
+
+      if (resolveError) {
+        return err(mutationError(resolveError, "The edited field comments could not be updated."));
+      }
+
+      const { error: insertError } = await admin
+        .from("thesis_review_comments")
+        .insert(
+          editedFieldKeys.map((fieldKey) => ({
+            thesis_id: input.thesisId,
+            field_key: fieldKey,
+            comment: `Admin metadata correction: ${correctionReason}`,
+            created_by_user_id: reviewer.id,
+            addressed_at: nowIso,
+            addressed_by_user_id: reviewer.id,
+            member_revised_at: nowIso,
+          })),
+        );
+
+      if (insertError) {
+        return err(mutationError(insertError, "The direct edit reason could not be recorded on the edited fields."));
+      }
     }
 
     return ok(await loadReviewSubmission(input.thesisId));

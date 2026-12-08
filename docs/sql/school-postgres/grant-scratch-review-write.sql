@@ -50,6 +50,10 @@ BEGIN
     write_login
   );
   EXECUTE format(
+    'GRANT DELETE ON TABLE alexandria_scratch.thesis_review_comments TO %I',
+    write_login
+  );
+  EXECUTE format(
     'GRANT UPDATE (addressed_at, addressed_by_user_id, member_revised_at) ON TABLE alexandria_scratch.thesis_review_comments TO %I',
     write_login
   );

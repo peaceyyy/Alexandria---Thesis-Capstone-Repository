@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 
 import "@testing-library/jest-dom/vitest";
-import { render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   ReviewDecisionActions,
   ReviewStatusIndicator,
@@ -111,5 +111,61 @@ describe("ReviewDecisionActions", () => {
     await user.click(within(dialog).getByRole("button", { name: /^move to trash$/i }));
 
     expect(onDecision).toHaveBeenCalledWith("trashed");
+  });
+});
+
+describe("ReviewDecisionActions pending revision comments", () => {
+  afterEach(() => {
+    cleanup();
+  });
+
+  it("disables Approve and explains why when pending revision comments exist", () => {
+    render(
+      <ReviewDecisionActions
+        status="for_review"
+        role="admin"
+        onDecision={vi.fn()}
+        pendingRevisionCommentCount={2}
+      />,
+    );
+
+    const approveButton = screen.getByRole("button", {
+      name: /approve this submission/i,
+    });
+    expect(approveButton).toBeDisabled();
+    expect(
+      screen.getByText(/resolve or remove revision comments before approving/i),
+    ).toBeInTheDocument();
+  });
+
+  it("enables Approve when pending revision comments are cleared", () => {
+    const { rerender } = render(
+      <ReviewDecisionActions
+        status="for_review"
+        role="admin"
+        onDecision={vi.fn()}
+        pendingRevisionCommentCount={1}
+      />,
+    );
+
+    expect(
+      screen.getByRole("button", { name: /approve this submission/i }),
+    ).toBeDisabled();
+
+    rerender(
+      <ReviewDecisionActions
+        status="for_review"
+        role="admin"
+        onDecision={vi.fn()}
+        pendingRevisionCommentCount={0}
+      />,
+    );
+
+    expect(
+      screen.getByRole("button", { name: /approve this submission/i }),
+    ).toBeEnabled();
+    expect(
+      screen.queryByText(/resolve or remove revision comments before approving/i),
+    ).not.toBeInTheDocument();
   });
 });

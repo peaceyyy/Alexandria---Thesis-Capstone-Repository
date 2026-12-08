@@ -92,6 +92,8 @@ interface ReviewDecisionActionsProps {
   isAdminDirectEditing?: boolean;
   /** Prevents review-status changes while an in-place metadata draft is open. */
   isMetadataEditActive?: boolean;
+  /** Number of unresolved ("needs_attention") revision comments blocking approval. */
+  pendingRevisionCommentCount?: number;
 }
 
 export function ReviewStatusIndicator({ status }: { status: ReviewStatus }) {
@@ -108,6 +110,7 @@ export function ReviewDecisionActions({
   onAdminDirectEdit,
   isAdminDirectEditing = false,
   isMetadataEditActive = false,
+  pendingRevisionCommentCount = 0,
 }: ReviewDecisionActionsProps) {
   const [pendingDecision, setPendingDecision] = useState<ConfirmDecision | null>(null);
   const [trashConfirmationStep, setTrashConfirmationStep] = useState(1);
@@ -162,6 +165,7 @@ export function ReviewDecisionActions({
         : <CheckCircle2 size={13} aria-hidden />;
   const alreadyDecided = status === "trashed";
   const decisionDisabled = isSubmitting || isMetadataEditActive;
+  const hasPendingRevisionComments = pendingRevisionCommentCount > 0;
 
   return (
     <>
@@ -253,12 +257,24 @@ export function ReviewDecisionActions({
                   size="lg"
                   className="w-full"
                   onClick={() => openConfirmation("accepted")}
-                  disabled={decisionDisabled || !canAccept(status)}
+                  disabled={
+                    decisionDisabled || !canAccept(status) || hasPendingRevisionComments
+                  }
+                  title={
+                    hasPendingRevisionComments
+                      ? "Resolve or remove revision comments before approving, or flag this submission for revision."
+                      : undefined
+                  }
                   aria-label="Approve this submission"
                 >
                   <CheckCircle2 size={15} aria-hidden />
                   Approve
                 </Button>
+                {hasPendingRevisionComments && (
+                  <p className={styles.statusNote}>
+                    Resolve or remove revision comments before approving, or flag this submission for revision.
+                  </p>
+                )}
                 <Button
                   type="button"
                   variant="outline"

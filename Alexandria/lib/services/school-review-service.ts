@@ -4,6 +4,7 @@ import type postgres from "postgres";
 import { isDepartment } from "../domain/departments";
 import { parseLessonEntries, serializeLessonEntries } from "../domain/lessons";
 import { getProgressRequirementErrors, isProjectProgress, type ProjectProgress } from "../domain/progress-policy";
+import { getDirectlyEditedReviewFieldKeys } from "../review/correction-state";
 import { isResearchAreaId, isSerializedResearchAreaIds } from "../domain/research-areas";
 import { createAdminClient } from "../supabase/admin";
 import { THESIS_PDF_MIME_TYPE, validateThesisPdf } from "../upload/file-validation";
@@ -20,6 +21,7 @@ import { getSchoolWritePool, isSchoolThesisUploadEnabled } from "./school-thesis
 import type {
   AddReviewCommentInput,
   AdminUpdateSubmissionMetadataInput,
+  DeleteReviewCommentInput,
   ReviewAuditEvent,
   ReviewAuditEventType,
   ReviewComment,
@@ -787,6 +789,99 @@ export async function addSchoolReviewComment(
   }
 }
 
+export async function deleteSchoolReviewComment(
+  input: DeleteReviewCommentInput,
+): Promise<ServiceResult<{ id: number; thesisId: number }>> {
+  try {
+    if (!(await isSchoolThesisUploadEnabled())) {
+      return err(makeError("NOT_FOUND", "School review is not enabled."));
+    }
+    if (!Number.isSafeInteger(input.thesisId) || input.thesisId < 1) {
+      return err(makeError("VALIDATION_FAILED", "A valid thesis id is required."));
+    }
+    if (!Number.isSafeInteger(input.commentId) || input.commentId < 1) {
+      return err(makeError("VALIDATION_FAILED", "A valid comment id is required."));
+    }
+
+    const reviewer = await requireRole(["admin", "moderator"]);
+    const sql = getSchoolWritePool();
+
+    const deleted = await sql.begin(async (tx) => {
+      const txSql = tx as unknown as ReturnType<typeof postgres>;
+      const [thesis] = await txSql<{
+        id: number | string;
+        review_status: ReviewStatus;
+        submitted_by_user_id: string | null;
+      }[]>`
+        SELECT id, review_status, submitted_by_user_id
+        FROM alexandria_scratch.theses
+        WHERE id = ${input.thesisId}
+        FOR UPDATE
+      `;
+
+      if (!thesis) {
+        throw makeError("NOT_FOUND", "Thesis not found.");
+      }
+
+      if (reviewer.role === "moderator" && thesis.submitted_by_user_id === reviewer.id) {
+        throw makeError(
+          "FORBIDDEN",
+          "Moderators cannot review or modify comments on their own submissions.",
+        );
+      }
+
+      if (thesis.review_status !== "for_review" && thesis.review_status !== "flagged") {
+        throw makeError(
+          "VALIDATION_FAILED",
+          "Comments can only be removed while a submission is under review or flagged.",
+        );
+      }
+
+      const [existingComment] = await txSql<{
+        id: number | string;
+        thesis_id: number | string;
+        created_by_user_id: string;
+      }[]>`
+        SELECT id, thesis_id, created_by_user_id
+        FROM alexandria_scratch.thesis_review_comments
+        WHERE id = ${input.commentId}
+          AND thesis_id = ${input.thesisId}
+      `;
+
+      if (!existingComment) {
+        throw makeError("NOT_FOUND", "Review comment not found.");
+      }
+
+      if (
+        reviewer.role !== "admin" &&
+        existingComment.created_by_user_id !== reviewer.id
+      ) {
+        throw makeError(
+          "FORBIDDEN",
+          "Only the comment author or an administrator can remove this comment.",
+        );
+      }
+
+      const [removed] = await txSql<{ id: number | string }[]>`
+        DELETE FROM alexandria_scratch.thesis_review_comments
+        WHERE id = ${input.commentId}
+          AND thesis_id = ${input.thesisId}
+        RETURNING id
+      `;
+
+      if (!removed) {
+        throw makeError("NOT_FOUND", "Review comment not found.");
+      }
+
+      return Number(removed.id);
+    });
+
+    return ok({ id: deleted, thesisId: input.thesisId });
+  } catch (error) {
+    return err(normalizeServiceError(error, "The review comment could not be removed."));
+  }
+}
+
 export async function setSchoolReviewStatus(
   input: SetReviewStatusInput,
 ): Promise<ServiceResult<ReviewSubmission>> {
@@ -932,7 +1027,36 @@ export async function setSchoolReviewStatus(
 export async function finalizeSchoolReviewAcceptance(
   thesisId: number,
 ): Promise<ServiceResult<ReviewSubmission>> {
-  return setSchoolReviewStatus({ thesisId, nextStatus: "accepted" });
+  try {
+    if (!(await isSchoolThesisUploadEnabled())) {
+      return err(makeError("NOT_FOUND", "School review is not enabled."));
+    }
+    if (!Number.isSafeInteger(thesisId) || thesisId < 1) {
+      return err(makeError("VALIDATION_FAILED", "A valid thesis id is required."));
+    }
+
+    await requireRole(["admin"]);
+    const sql = getSchoolWritePool();
+    const [unrevisedComment] = await sql<{ id: number | string }[]>`
+      SELECT id
+      FROM alexandria_scratch.thesis_review_comments
+      WHERE thesis_id = ${thesisId}
+        AND member_revised_at IS NULL
+      LIMIT 1
+    `;
+    if (unrevisedComment) {
+      return err(
+        makeError(
+          "VALIDATION_FAILED",
+          "Resolve or remove all revision comments before approving this submission.",
+        ),
+      );
+    }
+
+    return setSchoolReviewStatus({ thesisId, nextStatus: "accepted" });
+  } catch (error) {
+    return err(normalizeServiceError(error, "The submission could not be approved."));
+  }
 }
 
 export async function adminUpdateSchoolSubmissionMetadata(
@@ -1011,6 +1135,70 @@ export async function adminUpdateSchoolSubmissionMetadata(
       }
 
       const next = validated.data;
+      const existingAuthors = next.normalizedAuthors
+        ? await txSql<{ display_name: string; contribution_role: "author" | "adviser" }[]>`
+            SELECT display_name, contribution_role
+            FROM alexandria_scratch.thesis_authors
+            WHERE thesis_id = ${input.thesisId}
+            ORDER BY contribution_role ASC, sort_order ASC, id ASC
+          `
+        : [];
+      const existingTags = next.normalizedTags
+        ? await txSql<{ tag: string }[]>`
+            SELECT tag
+            FROM alexandria_scratch.thesis_tags
+            WHERE thesis_id = ${input.thesisId}
+            ORDER BY tag ASC
+          `
+        : [];
+
+      const editedFieldKeys = getDirectlyEditedReviewFieldKeys(
+        {
+          title: thesis.title,
+          department: thesis.department,
+          studyType: thesis.study_type,
+          projectProgress: thesis.project_progress,
+          proposalApprovedOn: thesis.proposal_approved_on,
+          publicationDate: thesis.publication_date,
+          publicationLink: thesis.publication_link,
+          deploymentLink: thesis.deployment_link,
+          conference: thesis.conference,
+          researchArea: thesis.research_area,
+          abstract: thesis.abstract,
+          recommendations: thesis.recommendations,
+          lessonsLearned: thesis.lessons_learned,
+          authors: existingAuthors
+            .filter((entry) => entry.contribution_role === "author")
+            .map((entry) => entry.display_name),
+          advisers: existingAuthors
+            .filter((entry) => entry.contribution_role === "adviser")
+            .map((entry) => entry.display_name),
+          tags: existingTags.map((entry) => entry.tag),
+        },
+        {
+          title: next.title,
+          department: next.department,
+          studyType: next.studyType,
+          projectProgress: next.projectProgress,
+          proposalApprovedOn: next.proposalApprovedOn,
+          publicationDate: next.publicationDate,
+          publicationLink: next.publicationLink,
+          deploymentLink: next.deploymentLink,
+          conference: next.conference,
+          researchArea: next.researchArea,
+          abstract: next.abstract,
+          recommendations: next.recommendations,
+          lessonsLearned: next.lessonsLearned,
+          authors: next.normalizedAuthors
+            ?.filter((entry) => entry.contribution_role === "author")
+            .map((entry) => entry.display_name),
+          advisers: next.normalizedAuthors
+            ?.filter((entry) => entry.contribution_role === "adviser")
+            .map((entry) => entry.display_name),
+          tags: next.normalizedTags,
+        },
+      );
+
       await txSql`
         UPDATE alexandria_scratch.theses
         SET
@@ -1056,6 +1244,43 @@ export async function adminUpdateSchoolSubmissionMetadata(
           await txSql`
             INSERT INTO alexandria_scratch.thesis_tags (thesis_id, tag)
             VALUES (${input.thesisId}, ${tag})
+          `;
+        }
+      }
+
+      if (editedFieldKeys.length > 0) {
+        await txSql`
+          UPDATE alexandria_scratch.thesis_review_comments
+          SET
+            member_revised_at = now(),
+            addressed_at = COALESCE(addressed_at, now()),
+            addressed_by_user_id = COALESCE(addressed_by_user_id, ${reviewer.id})
+          WHERE thesis_id = ${input.thesisId}
+            AND field_key IN ${txSql(editedFieldKeys)}
+            AND member_revised_at IS NULL
+        `;
+
+        const adminEditComment = `Admin metadata correction: ${correctionReason}`;
+        for (const fieldKey of editedFieldKeys) {
+          await txSql`
+            INSERT INTO alexandria_scratch.thesis_review_comments (
+              thesis_id,
+              field_key,
+              comment,
+              created_by_user_id,
+              addressed_at,
+              addressed_by_user_id,
+              member_revised_at
+            )
+            VALUES (
+              ${input.thesisId},
+              ${fieldKey},
+              ${adminEditComment},
+              ${reviewer.id},
+              now(),
+              ${reviewer.id},
+              now()
+            )
           `;
         }
       }
