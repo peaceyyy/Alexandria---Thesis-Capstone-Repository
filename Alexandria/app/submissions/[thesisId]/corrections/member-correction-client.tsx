@@ -870,7 +870,7 @@ export function MemberCorrectionClient({
               ) : (
                 <label className={styles.filePicker}>
                   <FileUp size={15} aria-hidden />
-                  <span>Choose corrected PDF</span>
+                  <span>Attach new PDF</span>
                   <input
                     ref={correctedPdfInputRef}
                     type="file"
