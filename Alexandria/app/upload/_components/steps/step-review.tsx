@@ -313,9 +313,14 @@ export function StepReview({
               : "Optional for work in progress — no PDF attached."}
           </p>
         )}
-        {showTeaser && (
-          <SummaryRow label="Teaser Thumbnail" value={teaserFile?.name ?? "Optional — not attached"} />
-        )}
+        <SummaryRow
+          label="Teaser Thumbnail"
+          value={
+            showTeaser
+              ? (teaserFile?.name ?? "Optional — not attached")
+              : "Unavailable for now"
+          }
+        />
       </ReviewSection>
     </div>
   );

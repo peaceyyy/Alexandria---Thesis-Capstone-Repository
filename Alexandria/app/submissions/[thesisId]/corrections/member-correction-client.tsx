@@ -898,7 +898,7 @@ export function MemberCorrectionClient({
             </div>
           </Field>
 
-          {showTeaserSection && (
+          {showTeaserSection ? (
             <Field
               fieldKey="teaser_thumbnail"
               label="Teaser thumbnail"
@@ -939,6 +939,15 @@ export function MemberCorrectionClient({
                 )}
               </div>
             </Field>
+          ) : (
+            <div className="rounded-md px-3 py-2.5">
+              <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.15em] text-[var(--color-text-muted)]">
+                Teaser thumbnail
+              </p>
+              <p className="text-sm text-[var(--color-text-muted)]">
+                Unavailable for now on school submissions.
+              </p>
+            </div>
           )}
         </div>
       </section>

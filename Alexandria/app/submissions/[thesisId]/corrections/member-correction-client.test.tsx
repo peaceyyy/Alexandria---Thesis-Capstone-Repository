@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 
 import "@testing-library/jest-dom/vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReviewSubmission } from "@/lib/services/types";
 import { MemberCorrectionClient } from "./member-correction-client";
 
@@ -45,7 +45,9 @@ vi.mock("@/components/research/research-area-multi-select", () => ({
 
 vi.mock("@/lib/services/review-service", () => ({
   replaceFlaggedSubmissionPdf: vi.fn(),
+  replaceTeaserThumbnail: vi.fn(),
   resubmitFlaggedSubmission: vi.fn(),
+  saveFlaggedSubmissionCorrection: vi.fn(),
   updateFlaggedSubmission: vi.fn(),
 }));
 
@@ -72,6 +74,10 @@ const submission = {
 } as unknown as ReviewSubmission;
 
 describe("MemberCorrectionClient", () => {
+  afterEach(() => {
+    cleanup();
+  });
+
   beforeEach(() => {
     mocks.push.mockReset();
     mocks.back.mockReset();
@@ -99,5 +105,20 @@ describe("MemberCorrectionClient", () => {
     fireEvent.popState(window);
 
     expect(screen.getByRole("dialog", { name: /discard unsaved changes/i })).toBeInTheDocument();
+  });
+
+  it("shows an unavailable note when showTeaserSection is false", () => {
+    render(
+      <MemberCorrectionClient
+        initialSubmission={submission}
+        showTeaserSection={false}
+      />,
+    );
+
+    expect(screen.getByText("Teaser thumbnail")).toBeInTheDocument();
+    expect(
+      screen.getByText(/unavailable for now on school submissions/i),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/choose teaser image/i)).not.toBeInTheDocument();
   });
 });
