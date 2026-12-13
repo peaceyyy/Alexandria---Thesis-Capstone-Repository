@@ -43,6 +43,31 @@ export async function uploadThesisFileToStorage(
   };
 }
 
+/** Server-only admin path for replacing or attaching a primary PDF during review. */
+export async function uploadAdminThesisPdfToStorage(
+  file: File,
+  adminUserId: string,
+): Promise<StoredThesisFile> {
+  const folderId = crypto.randomUUID();
+  const safeFileName = file.name.replace(/[^a-zA-Z0-9.-]/g, "_");
+  const filePath = `admin/${adminUserId}/${folderId}/${safeFileName}`;
+
+  const { data, error } = await createAdminClient().storage
+    .from(THESIS_FILES_BUCKET)
+    .upload(filePath, file, {
+      upsert: false,
+      contentType: THESIS_PDF_MIME_TYPE,
+    });
+
+  if (error) {
+    throw new Error(`Storage upload failed: ${error.message}`);
+  }
+
+  return {
+    filePath: data.path,
+  };
+}
+
 export async function removeThesisFileFromStorage(
   filePath: string,
 ): Promise<string | null> {

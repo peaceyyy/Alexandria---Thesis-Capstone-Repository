@@ -4,6 +4,7 @@ import { ReviewDetailClient } from "@/app/admin/review/[id]/review-detail-client
 import { getCurrentUser } from "@/lib/services/auth-service";
 import {
   addSchoolReviewComment,
+  adminReplaceSchoolSubmissionPdf,
   adminUpdateSchoolSubmissionMetadata,
   deleteSchoolReviewComment,
   finalizeSchoolReviewAcceptance,
@@ -82,6 +83,7 @@ export default async function SchoolReviewDetailPage({
           setReviewStatus: setSchoolReviewStatus,
           finalizeReviewAcceptance: finalizeSchoolReviewAcceptance,
           adminUpdateSubmissionMetadata: adminUpdateSchoolSubmissionMetadata,
+          adminReplaceSubmissionPdf: adminReplaceSchoolSubmissionPdf,
         }}
       />
     </>

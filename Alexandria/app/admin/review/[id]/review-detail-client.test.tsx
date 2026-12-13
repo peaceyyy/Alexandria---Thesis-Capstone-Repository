@@ -19,6 +19,7 @@ vi.mock("@/components/ui/toast-provider", () => ({
 
 vi.mock("@/lib/services/review-service", () => ({
   addReviewComment: vi.fn(),
+  adminReplaceSubmissionPdf: vi.fn(),
   adminUpdateSubmissionMetadata: vi.fn(),
   deleteReviewComment: vi.fn(),
   finalizeReviewAcceptance: vi.fn(),
@@ -183,5 +184,102 @@ describe("ReviewDetailClient", () => {
       screen.getByText("Admin metadata correction: Mistyped"),
     ).toBeInTheDocument();
     expect(screen.getByText("Field revised")).toBeInTheDocument();
+  });
+
+  it("shows an unavailable note when showTeaserSection is false", () => {
+    render(
+      <ReviewDetailClient
+        initialSubmission={makeSubmission()}
+        viewerRole="admin"
+        viewerId="admin-1"
+        showTeaserSection={false}
+        actions={{
+          addReviewComment: vi.fn(),
+          deleteReviewComment: vi.fn(),
+          getReviewSubmission: vi.fn(),
+          setReviewStatus: vi.fn(),
+          finalizeReviewAcceptance: vi.fn(),
+          adminUpdateSubmissionMetadata: vi.fn(),
+        }}
+      />,
+    );
+
+    expect(screen.getByText("Teaser Thumbnail")).toBeInTheDocument();
+    expect(
+      screen.getByText(/unavailable for now on school submissions/i),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/replace teaser/i)).not.toBeInTheDocument();
+  });
+
+  it("allows admins to replace or attach a primary PDF while hiding that control from moderators", async () => {
+    const user = userEvent.setup();
+    const updatedSubmission = makeSubmission({
+      primaryFile: {
+        fileName: "replacement.pdf",
+        fileSize: "1.5 MB",
+        pdfUrl: "/api/school/theses/7/file",
+      },
+      fieldComments: [],
+    });
+    const adminReplaceSubmissionPdf = vi.fn(async () => ({
+      data: updatedSubmission,
+      error: null,
+    }));
+
+    const { rerender } = render(
+      <ReviewDetailClient
+        initialSubmission={makeSubmission({ primaryFile: null })}
+        viewerRole="moderator"
+        viewerId="mod-1"
+        actions={{
+          addReviewComment: vi.fn(),
+          deleteReviewComment: vi.fn(),
+          getReviewSubmission: vi.fn(),
+          setReviewStatus: vi.fn(),
+          finalizeReviewAcceptance: vi.fn(),
+          adminUpdateSubmissionMetadata: vi.fn(),
+          adminReplaceSubmissionPdf,
+        }}
+      />,
+    );
+
+    expect(screen.queryByText(/attach pdf/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/replace pdf/i)).not.toBeInTheDocument();
+
+    rerender(
+      <ReviewDetailClient
+        initialSubmission={makeSubmission({ primaryFile: null })}
+        viewerRole="admin"
+        viewerId="admin-1"
+        actions={{
+          addReviewComment: vi.fn(),
+          deleteReviewComment: vi.fn(),
+          getReviewSubmission: vi.fn(),
+          setReviewStatus: vi.fn(),
+          finalizeReviewAcceptance: vi.fn(),
+          adminUpdateSubmissionMetadata: vi.fn(),
+          adminReplaceSubmissionPdf,
+        }}
+      />,
+    );
+
+    const attachLabel = screen.getByText(/attach pdf/i).closest("label");
+    expect(attachLabel).not.toBeNull();
+    const input = attachLabel!.querySelector('input[type="file"]') as HTMLInputElement;
+    const pdfFile = new File(["%PDF-1.4 replacement"], "replacement.pdf", {
+      type: "application/pdf",
+    });
+
+    await user.upload(input, pdfFile);
+
+    await waitFor(() => {
+      expect(adminReplaceSubmissionPdf).toHaveBeenCalledWith({
+        thesisId: 7,
+        file: pdfFile,
+      });
+    });
+
+    expect(screen.getByText("replacement.pdf")).toBeInTheDocument();
+    expect(screen.getByText(/replace pdf/i)).toBeInTheDocument();
   });
 });

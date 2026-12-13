@@ -7,6 +7,7 @@ import {
   removeTeaserThumbnailFromStaging,
   promoteTeaserThumbnailToPublic,
   removePublicTeaserThumbnail,
+  uploadAdminThesisPdfToStorage,
   uploadTeaserThumbnailToStaging,
   uploadAdminTeaserThumbnailToStaging,
   uploadThesisFileToStorage,
@@ -32,6 +33,7 @@ import {
 } from "./result";
 import type {
   AddReviewCommentInput,
+  AdminReplaceSubmissionPdfInput,
   AdminUpdateSubmissionMetadataInput,
   DeleteReviewCommentInput,
   MySubmissionListItem,
@@ -1494,6 +1496,176 @@ export async function adminUpdateSubmissionMetadata(
   } catch (error) {
     return err(
       normalizeServiceError(error, "The submission metadata could not be corrected."),
+    );
+  }
+}
+
+export async function adminReplaceSubmissionPdf(
+  input: AdminReplaceSubmissionPdfInput,
+): Promise<ServiceResult<ReviewSubmission>> {
+  try {
+    const validationError = validateThesisId(input.thesisId);
+    if (validationError) {
+      return err(validationError);
+    }
+
+    const correctionReason = input.correctionReason?.trim() ?? "";
+    if (correctionReason.length > 500) {
+      return err(makeError("VALIDATION_FAILED", "The correction reason must be 500 characters or fewer."));
+    }
+
+    const reviewer = await requireRole(["admin"]);
+
+    if (!(input.file instanceof File)) {
+      return err(makeError("VALIDATION_FAILED", "A PDF file is required."));
+    }
+    const fileValidationError = await validateThesisPdf(input.file);
+    if (fileValidationError) {
+      return err(makeError("VALIDATION_FAILED", fileValidationError));
+    }
+
+    const admin = createAdminClient();
+    const [thesisResult, existingFileResult] = await Promise.all([
+      admin
+        .from("theses")
+        .select("id, review_status")
+        .eq("id", input.thesisId)
+        .maybeSingle(),
+      admin
+        .from("thesis_files")
+        .select("id, storage_path")
+        .eq("thesis_id", input.thesisId)
+        .eq("is_primary", true)
+        .eq("file_type", THESIS_PDF_MIME_TYPE)
+        .maybeSingle(),
+    ]);
+
+    if (thesisResult.error) {
+      return err(mutationError(thesisResult.error, "The thesis could not be loaded."));
+    }
+    if (!thesisResult.data) {
+      return err(makeError("NOT_FOUND", "Thesis not found."));
+    }
+    if (thesisResult.data.review_status === "trashed") {
+      return err(makeError("FORBIDDEN", "Restore a trashed submission before replacing its PDF."));
+    }
+    if (existingFileResult.error) {
+      return err(mutationError(existingFileResult.error, "The current PDF metadata could not be loaded."));
+    }
+
+    const existingPrimary = existingFileResult.data;
+    let storedFile: { filePath: string };
+    try {
+      storedFile = await uploadAdminThesisPdfToStorage(input.file, reviewer.id);
+    } catch (uploadError) {
+      return err(
+        makeError(
+          "SUPABASE_ERROR",
+          uploadError instanceof Error
+            ? uploadError.message
+            : "The replacement PDF could not be uploaded.",
+        ),
+      );
+    }
+
+    if (existingPrimary) {
+      const { error: demoteError } = await admin
+        .from("thesis_files")
+        .update({ is_primary: false })
+        .eq("id", existingPrimary.id);
+
+      if (demoteError) {
+        await removeThesisFileFromStorage(storedFile.filePath);
+        return err(mutationError(demoteError, "The previous PDF could not be updated."));
+      }
+    }
+
+    const { error: insertFileError } = await admin
+      .from("thesis_files")
+      .insert({
+        thesis_id: input.thesisId,
+        storage_path: storedFile.filePath,
+        file_type: THESIS_PDF_MIME_TYPE,
+        is_primary: true,
+      });
+
+    if (insertFileError) {
+      if (existingPrimary) {
+        await admin
+          .from("thesis_files")
+          .update({ is_primary: true })
+          .eq("id", existingPrimary.id);
+      }
+      await removeThesisFileFromStorage(storedFile.filePath);
+      return err(mutationError(insertFileError, "The replacement PDF could not be linked to this submission."));
+    }
+
+    const nowIso = new Date().toISOString();
+    await admin
+      .from("theses")
+      .update({ updated_at: nowIso })
+      .eq("id", input.thesisId);
+
+    const { error: resolveError } = await admin
+      .from("thesis_review_comments")
+      .update({
+        member_revised_at: nowIso,
+        addressed_at: nowIso,
+        addressed_by_user_id: reviewer.id,
+      })
+      .eq("thesis_id", input.thesisId)
+      .eq("field_key", "pdf_general")
+      .is("member_revised_at", null);
+
+    if (resolveError) {
+      return err(mutationError(resolveError, "The PDF review comments could not be updated."));
+    }
+
+    const adminPdfComment = correctionReason
+      ? `Admin PDF replacement: ${correctionReason}`
+      : existingPrimary
+        ? "Admin PDF replacement: Replaced primary PDF."
+        : "Admin PDF replacement: Attached primary PDF.";
+
+    const { error: insertCommentError } = await admin
+      .from("thesis_review_comments")
+      .insert({
+        thesis_id: input.thesisId,
+        field_key: "pdf_general",
+        comment: adminPdfComment,
+        created_by_user_id: reviewer.id,
+        addressed_at: nowIso,
+        addressed_by_user_id: reviewer.id,
+        member_revised_at: nowIso,
+      });
+
+    if (insertCommentError) {
+      return err(mutationError(insertCommentError, "The PDF replacement note could not be recorded."));
+    }
+
+    await admin.from("thesis_audits").insert({
+      thesis_id: input.thesisId,
+      changed_by_user_id: reviewer.id,
+      event: "pdf_replaced",
+      change_description: correctionReason
+        ? `Administrator replaced the primary PDF: ${correctionReason}`
+        : existingPrimary
+          ? "Administrator replaced the primary PDF."
+          : "Administrator attached a primary PDF.",
+      change_details: {
+        had_previous_pdf: Boolean(existingPrimary),
+        correction_reason: correctionReason || null,
+      },
+    });
+
+    if (existingPrimary?.storage_path) {
+      await removeThesisFileFromStorage(existingPrimary.storage_path);
+    }
+
+    return ok(await loadReviewSubmission(input.thesisId));
+  } catch (error) {
+    return err(
+      normalizeServiceError(error, "The replacement PDF could not be saved."),
     );
   }
 }

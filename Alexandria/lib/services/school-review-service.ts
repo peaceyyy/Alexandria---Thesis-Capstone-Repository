@@ -20,6 +20,7 @@ import {
 import { getSchoolWritePool, isSchoolThesisUploadEnabled } from "./school-thesis-upload-config";
 import type {
   AddReviewCommentInput,
+  AdminReplaceSubmissionPdfInput,
   AdminUpdateSubmissionMetadataInput,
   DeleteReviewCommentInput,
   ReviewAuditEvent,
@@ -1306,6 +1307,195 @@ export async function adminUpdateSchoolSubmissionMetadata(
     return ok(refreshed);
   } catch (error) {
     return err(normalizeServiceError(error, "The submission metadata could not be corrected."));
+  }
+}
+
+export async function adminReplaceSchoolSubmissionPdf(
+  input: AdminReplaceSubmissionPdfInput,
+): Promise<ServiceResult<ReviewSubmission>> {
+  let promotedPdf: PromotedSchoolPdf | null = null;
+  let replacedOldStorageKey: string | null = null;
+
+  try {
+    if (!(await isSchoolThesisUploadEnabled())) {
+      return err(makeError("NOT_FOUND", "School review is not enabled."));
+    }
+    if (!Number.isSafeInteger(input.thesisId) || input.thesisId < 1) {
+      return err(makeError("VALIDATION_FAILED", "A valid thesis id is required."));
+    }
+
+    const correctionReason = input.correctionReason?.trim() ?? "";
+    if (correctionReason.length > 500) {
+      return err(makeError("VALIDATION_FAILED", "The correction reason must be 500 characters or fewer."));
+    }
+
+    const reviewer = await requireRole(["admin"]);
+
+    if (!(input.file instanceof File)) {
+      return err(makeError("VALIDATION_FAILED", "A PDF file is required."));
+    }
+    const fileError = await validateThesisPdf(input.file);
+    if (fileError) {
+      return err(makeError("VALIDATION_FAILED", fileError));
+    }
+
+    try {
+      promotedPdf = await stageAndPromoteSchoolPdf(input.file);
+    } catch (fileErr) {
+      console.error("[school-review] Admin PDF write failed", {
+        thesisId: input.thesisId,
+        code: fileErr instanceof SchoolPdfError ? fileErr.code : "IO_ERROR",
+      });
+      return err(makeError("DATABASE_ERROR", "The replacement PDF could not be saved."));
+    }
+
+    const sql = getSchoolWritePool();
+    try {
+      await sql.begin(async (tx) => {
+        const txSql = tx as unknown as ReturnType<typeof postgres>;
+        const [thesis] = await txSql<{ id: number | string; review_status: ReviewStatus }[]>`
+          SELECT id, review_status
+          FROM alexandria_scratch.theses
+          WHERE id = ${input.thesisId}
+          FOR UPDATE
+        `;
+
+        if (!thesis) {
+          throw makeError("NOT_FOUND", "Thesis not found.");
+        }
+        if (thesis.review_status === "trashed") {
+          throw makeError("FORBIDDEN", "Restore a trashed submission before replacing its PDF.");
+        }
+
+        const [existingPrimary] = await txSql<{ id: number | string; storage_key: string }[]>`
+          SELECT id, storage_key
+          FROM alexandria_scratch.thesis_files
+          WHERE thesis_id = ${input.thesisId}
+            AND is_primary = true
+            AND content_type = 'application/pdf'
+          LIMIT 1
+        `;
+
+        if (existingPrimary) {
+          replacedOldStorageKey = existingPrimary.storage_key;
+          await txSql`
+            UPDATE alexandria_scratch.thesis_files
+            SET is_primary = false
+            WHERE thesis_id = ${input.thesisId}
+              AND is_primary = true
+          `;
+        }
+
+        await txSql`
+          INSERT INTO alexandria_scratch.thesis_files (
+            thesis_id, storage_key, content_type, byte_size, checksum_sha256, is_primary
+          )
+          VALUES (
+            ${input.thesisId},
+            ${promotedPdf!.storageKey},
+            ${THESIS_PDF_MIME_TYPE},
+            ${promotedPdf!.byteSize},
+            ${promotedPdf!.checksumSha256},
+            true
+          )
+        `;
+
+        await txSql`
+          UPDATE alexandria_scratch.theses
+          SET updated_at = now()
+          WHERE id = ${input.thesisId}
+        `;
+
+        await txSql`
+          UPDATE alexandria_scratch.thesis_review_comments
+          SET
+            member_revised_at = now(),
+            addressed_at = COALESCE(addressed_at, now()),
+            addressed_by_user_id = COALESCE(addressed_by_user_id, ${reviewer.id})
+          WHERE thesis_id = ${input.thesisId}
+            AND field_key = 'pdf_general'
+            AND member_revised_at IS NULL
+        `;
+
+        const adminPdfComment = correctionReason
+          ? `Admin PDF replacement: ${correctionReason}`
+          : existingPrimary
+            ? "Admin PDF replacement: Replaced primary PDF."
+            : "Admin PDF replacement: Attached primary PDF.";
+
+        await txSql`
+          INSERT INTO alexandria_scratch.thesis_review_comments (
+            thesis_id,
+            field_key,
+            comment,
+            created_by_user_id,
+            addressed_at,
+            addressed_by_user_id,
+            member_revised_at
+          )
+          VALUES (
+            ${input.thesisId},
+            'pdf_general',
+            ${adminPdfComment},
+            ${reviewer.id},
+            now(),
+            ${reviewer.id},
+            now()
+          )
+        `;
+
+        await txSql`
+          INSERT INTO alexandria_scratch.thesis_audits (
+            thesis_id, changed_by_user_id, event, change_description, change_details
+          )
+          VALUES (
+            ${input.thesisId},
+            ${reviewer.id},
+            'pdf_replaced',
+            ${correctionReason
+              ? `Administrator replaced the primary PDF: ${correctionReason}`
+              : existingPrimary
+                ? "Administrator replaced the primary PDF."
+                : "Administrator attached a primary PDF."},
+            ${JSON.stringify({
+              had_previous_pdf: Boolean(existingPrimary),
+              correction_reason: correctionReason || null,
+            })}::jsonb
+          )
+        `;
+      });
+    } catch (txError) {
+      if (promotedPdf) {
+        const cleanupCode = await removePromotedSchoolPdf(promotedPdf.storageKey);
+        if (cleanupCode) {
+          console.error("[school-review] Failed rollback cleanup for admin replacement PDF", {
+            thesisId: input.thesisId,
+            storageKey: promotedPdf.storageKey,
+            cleanupCode,
+          });
+        }
+      }
+      return err(normalizeServiceError(txError, "The replacement PDF could not be saved."));
+    }
+
+    if (replacedOldStorageKey) {
+      const oldCleanupCode = await removePromotedSchoolPdf(replacedOldStorageKey);
+      if (oldCleanupCode) {
+        console.error("[school-review] Old PDF cleanup after admin replacement needs reconciliation", {
+          thesisId: input.thesisId,
+          storageKey: replacedOldStorageKey,
+          oldCleanupCode,
+        });
+      }
+    }
+
+    const refreshed = await loadSchoolReviewBundle(sql, input.thesisId);
+    if (!refreshed) {
+      return err(makeError("NOT_FOUND", "Thesis not found."));
+    }
+    return ok(refreshed);
+  } catch (error) {
+    return err(normalizeServiceError(error, "The replacement PDF could not be saved."));
   }
 }
 

@@ -9,6 +9,7 @@ import {
   Download,
   ExternalLink,
   FileText,
+  FileUp,
   LoaderCircle,
   Save,
 } from "lucide-react";
@@ -33,6 +34,7 @@ import { parseLessonEntries, serializeLessonEntries } from "@/lib/domain/lessons
 import type { ReviewFieldKey } from "@/components/review/types";
 import {
   addReviewComment,
+  adminReplaceSubmissionPdf,
   adminUpdateSubmissionMetadata,
   deleteReviewComment,
   finalizeReviewAcceptance,
@@ -254,6 +256,7 @@ export type ReviewDetailActions = {
   setReviewStatus: typeof setReviewStatus;
   finalizeReviewAcceptance: typeof finalizeReviewAcceptance;
   adminUpdateSubmissionMetadata: typeof adminUpdateSubmissionMetadata;
+  adminReplaceSubmissionPdf?: typeof adminReplaceSubmissionPdf;
   replaceTeaserThumbnail?: typeof replaceTeaserThumbnail;
 };
 
@@ -283,6 +286,7 @@ export function ReviewDetailClient({
     setReviewStatus,
     finalizeReviewAcceptance,
     adminUpdateSubmissionMetadata,
+    adminReplaceSubmissionPdf,
     replaceTeaserThumbnail,
   };
   const [submission, setSubmission] = useState(initialSubmission);
@@ -466,6 +470,29 @@ export function ReviewDetailClient({
       showToast({ title: file ? "Teaser thumbnail replaced." : "Teaser thumbnail removed." });
     },
     [showToast, submission.id],
+  );
+
+  const handleAdminPdfReplace = useCallback(
+    async (file: File) => {
+      if (!reviewActions.adminReplaceSubmissionPdf) return;
+      const hadExistingPdf = Boolean(submission.primaryFile);
+      setIsActionPending(true);
+      setActionError(null);
+      const result = await reviewActions.adminReplaceSubmissionPdf({
+        thesisId: submission.id,
+        file,
+      });
+      setIsActionPending(false);
+      if (result.error || !result.data) {
+        setActionError(result.error?.message ?? "The thesis PDF could not be updated.");
+        return;
+      }
+      setSubmission(result.data);
+      showToast({
+        title: hadExistingPdf ? "Primary PDF replaced." : "Primary PDF attached.",
+      });
+    },
+    [reviewActions, showToast, submission.id, submission.primaryFile],
   );
 
   const updateAdminDraft = <Key extends keyof AdminMetadataDraft>(
@@ -1129,7 +1156,7 @@ export function ReviewDetailClient({
                 </ReviewableField>
               )}
 
-              {showTeaserSection && (
+              {showTeaserSection ? (
                 <ReviewableField
                   fieldKey="teaser_thumbnail"
                   label="Teaser Thumbnail"
@@ -1170,6 +1197,15 @@ export function ReviewDetailClient({
                   )}
                 </div>
               </ReviewableField>
+              ) : (
+                <div className="rounded-md px-3 py-2.5">
+                  <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.15em] text-[var(--color-text-muted)]">
+                    Teaser Thumbnail
+                  </p>
+                  <p className="text-sm text-[var(--color-text-muted)]">
+                    Unavailable for now on school submissions.
+                  </p>
+                </div>
               )}
 
               {/* Authors */}
@@ -1360,7 +1396,11 @@ export function ReviewDetailClient({
               </ReviewableField>
 
               {/* PDF Section */}
-              {submission.primaryFile && (
+              {(submission.primaryFile ||
+                (viewerRole === "admin" &&
+                  Boolean(reviewActions.adminReplaceSubmissionPdf) &&
+                  submission.reviewStatus !== "trashed") ||
+                fieldComments("pdf_general").length > 0) && (
                 <ReviewableField
                   fieldKey="pdf_general"
                   label="PDF / Paper"
@@ -1377,88 +1417,117 @@ export function ReviewDetailClient({
                       flexWrap: "wrap",
                     }}
                   >
-                    <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                      <span
-                        style={{
-                          width: 34,
-                          height: 34,
-                          borderRadius: 7,
-                          background: "var(--color-chip-cyan-bg)",
-                          border: "1px solid rgba(54,139,254,0.15)",
-                          display: "flex",
-                          alignItems: "center",
-                          justifyContent: "center",
-                          flexShrink: 0,
-                        }}
-                      >
-                        <FileText size={16} color="#368bfe" aria-hidden />
-                      </span>
-                      <div>
-                        <p style={{ margin: 0, fontSize: 13, fontWeight: 600, color: "var(--color-text)" }}>
-                          {submission.primaryFile.fileName}
-                        </p>
-                        <p style={{ margin: 0, fontSize: 11, color: "var(--color-text-muted)" }}>
-                          {submission.primaryFile.fileSize}
-                        </p>
+                    {submission.primaryFile ? (
+                      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                        <span
+                          style={{
+                            width: 34,
+                            height: 34,
+                            borderRadius: 7,
+                            background: "var(--color-chip-cyan-bg)",
+                            border: "1px solid rgba(54,139,254,0.15)",
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            flexShrink: 0,
+                          }}
+                        >
+                          <FileText size={16} color="#368bfe" aria-hidden />
+                        </span>
+                        <div>
+                          <p style={{ margin: 0, fontSize: 13, fontWeight: 600, color: "var(--color-text)" }}>
+                            {submission.primaryFile.fileName}
+                          </p>
+                          <p style={{ margin: 0, fontSize: 11, color: "var(--color-text-muted)" }}>
+                            {submission.primaryFile.fileSize}
+                          </p>
+                        </div>
                       </div>
-                    </div>
+                    ) : (
+                      <p style={{ margin: 0, fontSize: 13, color: "var(--color-text-muted)" }}>
+                        No primary PDF attached.
+                      </p>
+                    )}
 
-                    <div style={{ display: "flex", gap: 8 }}>
-                      <a
-                        href={submission.primaryFile.pdfUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        style={{
-                          display: "inline-flex",
-                          alignItems: "center",
-                          gap: 6,
-                          padding: "6px 12px",
-                          borderRadius: 6,
-                          border: "1px solid var(--color-chip-cyan-bd)",
-                          background: "var(--color-chip-cyan-bg)",
-                          color: "var(--color-brand-bright)",
-                          fontSize: 12,
-                          fontWeight: 600,
-                          textDecoration: "none",
-                          transition: "background 150ms ease",
-                        }}
-                        onMouseEnter={(e) => {
-                          (e.currentTarget as HTMLAnchorElement).style.background = "var(--color-brand-cyan)";
-                        }}
-                        onMouseLeave={(e) => {
-                          (e.currentTarget as HTMLAnchorElement).style.background = "var(--color-chip-cyan-bg)";
-                        }}
-                      >
-                        <ExternalLink size={12} aria-hidden />
-                        Open PDF
-                      </a>
-                      <a
-                        href={`${submission.primaryFile.pdfUrl}?download=1`}
-                        download={submission.primaryFile.fileName}
-                        style={{
-                          display: "inline-flex",
-                          alignItems: "center",
-                          gap: 6,
-                          padding: "6px 12px",
-                          borderRadius: 6,
-                          border: "1px solid var(--color-separator-mid)",
-                          background: "var(--color-surface-alt)",
-                          color: "var(--color-text-muted)",
-                          fontSize: 12,
-                          fontWeight: 600,
-                          textDecoration: "none",
-                          transition: "background 150ms ease",
-                        }}
-                        onMouseEnter={(e) => {
-                          (e.currentTarget as HTMLAnchorElement).style.background = "var(--color-separator)";
-                        }}
-                        onMouseLeave={(e) => {
-                          (e.currentTarget as HTMLAnchorElement).style.background = "var(--color-surface-alt)";
-                        }}
-                      >
-                        <Download size={12} aria-hidden />
-                        Download
-                      </a>
+                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                      {submission.primaryFile && (
+                        <>
+                          <a
+                            href={submission.primaryFile.pdfUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            style={{
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: 6,
+                              padding: "6px 12px",
+                              borderRadius: 6,
+                              border: "1px solid var(--color-chip-cyan-bd)",
+                              background: "var(--color-chip-cyan-bg)",
+                              color: "var(--color-brand-bright)",
+                              fontSize: 12,
+                              fontWeight: 600,
+                              textDecoration: "none",
+                              transition: "background 150ms ease",
+                            }}
+                            onMouseEnter={(e) => {
+                              (e.currentTarget as HTMLAnchorElement).style.background = "var(--color-brand-cyan)";
+                            }}
+                            onMouseLeave={(e) => {
+                              (e.currentTarget as HTMLAnchorElement).style.background = "var(--color-chip-cyan-bg)";
+                            }}
+                          >
+                            <ExternalLink size={12} aria-hidden />
+                            Open PDF
+                          </a>
+                          <a
+                            href={`${submission.primaryFile.pdfUrl}?download=1`}
+                            download={submission.primaryFile.fileName}
+                            style={{
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: 6,
+                              padding: "6px 12px",
+                              borderRadius: 6,
+                              border: "1px solid var(--color-separator-mid)",
+                              background: "var(--color-surface-alt)",
+                              color: "var(--color-text-muted)",
+                              fontSize: 12,
+                              fontWeight: 600,
+                              textDecoration: "none",
+                              transition: "background 150ms ease",
+                            }}
+                            onMouseEnter={(e) => {
+                              (e.currentTarget as HTMLAnchorElement).style.background = "var(--color-separator)";
+                            }}
+                            onMouseLeave={(e) => {
+                              (e.currentTarget as HTMLAnchorElement).style.background = "var(--color-surface-alt)";
+                            }}
+                          >
+                            <Download size={12} aria-hidden />
+                            Download
+                          </a>
+                        </>
+                      )}
+                      {viewerRole === "admin" &&
+                        reviewActions.adminReplaceSubmissionPdf &&
+                        submission.reviewStatus !== "trashed" && (
+                          <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[var(--color-separator-mid)] bg-[var(--color-surface-alt)] px-3 py-1.5 text-xs font-semibold text-[var(--color-text)] transition-colors hover:bg-[var(--color-separator)]">
+                            <FileUp size={12} aria-hidden />
+                            <span>{submission.primaryFile ? "Replace PDF" : "Attach PDF"}</span>
+                            <input
+                              type="file"
+                              accept="application/pdf,.pdf"
+                              className="sr-only"
+                              disabled={isActionPending}
+                              onChange={(event) => {
+                                const file = event.target.files?.[0] ?? null;
+                                event.currentTarget.value = "";
+                                if (file) void handleAdminPdfReplace(file);
+                              }}
+                            />
+                          </label>
+                        )}
                     </div>
                   </div>
                 </ReviewableField>

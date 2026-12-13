@@ -452,3 +452,8 @@ export type ReplaceTeaserThumbnailInput = {
   thesisId: number;
   file: File | null;
 };
+export type AdminReplaceSubmissionPdfInput = {
+  thesisId: number;
+  file: File;
+  correctionReason?: string;
+};

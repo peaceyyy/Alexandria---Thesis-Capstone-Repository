@@ -6,6 +6,7 @@ import { requireRole, requireSession } from "./_guards";
 import { makeError } from "./result";
 import {
   addSchoolReviewComment,
+  adminReplaceSchoolSubmissionPdf,
   adminUpdateSchoolSubmissionMetadata,
   deleteSchoolReviewComment,
   finalizeSchoolReviewAcceptance,
@@ -599,5 +600,100 @@ describe("school-review-service", () => {
     expect(commentInsert?.values).toContain("study_type");
     expect(commentInsert?.values).toContain("Admin metadata correction: Mistyped");
     expect(commentInsert?.values).not.toContain("title");
+  });
+
+  it("blocks moderators from replacing a school submission PDF", async () => {
+    vi.mocked(requireRole).mockRejectedValue(
+      makeError("FORBIDDEN", "Administrator access is required."),
+    );
+
+    const pdfFile = new File(["%PDF-1.4 content"], "replacement.pdf", {
+      type: "application/pdf",
+    });
+    const result = await adminReplaceSchoolSubmissionPdf({
+      thesisId: 7,
+      file: pdfFile,
+    });
+
+    expect(requireRole).toHaveBeenCalledWith(["admin"]);
+    expect(result).toEqual({
+      data: null,
+      error: { code: "FORBIDDEN", message: "Administrator access is required." },
+    });
+    expect(await readdir(tempRoot)).toEqual([]);
+  });
+
+  it("allows admins to replace a primary PDF, resolve pdf_general comments, remove the old file, and audit", async () => {
+    const admin = makeUser({ id: "admin-1", role: "admin" });
+    vi.mocked(requireRole).mockResolvedValue(admin);
+
+    const oldStorageKey = "99999999-9999-4999-8999-999999999999.pdf";
+    await writeFile(path.join(tempRoot, oldStorageKey), "%PDF-1.4 old");
+
+    const txQueries: Array<{ query: string; values: unknown[] }> = [];
+    const sqlMock = Object.assign(
+      vi.fn(async (strings: TemplateStringsArray) => {
+        const sqlText = strings.join("?");
+        if (sqlText.includes("FROM alexandria_scratch.theses")) {
+          return [makeDbThesis()];
+        }
+        if (sqlText.includes("FROM alexandria_scratch.thesis_files")) {
+          return [{ storage_key: "new-key.pdf", byte_size: 20 }];
+        }
+        return [];
+      }),
+      {
+        begin: vi.fn(async (callback: (tx: unknown) => Promise<unknown>) => {
+          let step = 0;
+          const txFn = vi.fn(async (strings: TemplateStringsArray, ...values: unknown[]) => {
+            txQueries.push({ query: strings.join("?"), values });
+            step += 1;
+            if (step === 1) {
+              return [{ id: 7, review_status: "for_review" }];
+            }
+            if (step === 2) {
+              return [{ id: 4, storage_key: oldStorageKey }];
+            }
+            return [];
+          });
+          return callback(txFn);
+        }),
+      },
+    );
+    vi.mocked(getSchoolWritePool).mockReturnValue(sqlMock as never);
+
+    const pdfFile = new File(["%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF"], "replacement.pdf", {
+      type: "application/pdf",
+    });
+    const result = await adminReplaceSchoolSubmissionPdf({
+      thesisId: 7,
+      file: pdfFile,
+      correctionReason: "Uploaded corrupt scan",
+    });
+
+    expect(result.error).toBeNull();
+    const filesOnDisk = await readdir(tempRoot);
+    expect(filesOnDisk).not.toContain(oldStorageKey);
+    expect(filesOnDisk.some((name) => name.endsWith(".pdf"))).toBe(true);
+
+    const resolveUpdate = txQueries.find((entry) =>
+      entry.query.includes("UPDATE alexandria_scratch.thesis_review_comments"),
+    );
+    expect(resolveUpdate).toBeDefined();
+
+    const commentInsert = txQueries.find((entry) =>
+      entry.query.includes("INSERT INTO alexandria_scratch.thesis_review_comments"),
+    );
+    expect(commentInsert?.values).toContain(
+      "Admin PDF replacement: Uploaded corrupt scan",
+    );
+
+    const auditInsert = txQueries.find((entry) =>
+      entry.query.includes("INSERT INTO alexandria_scratch.thesis_audits"),
+    );
+    expect(auditInsert?.query).toContain("'pdf_replaced'");
+    expect(auditInsert?.values).toContain(
+      "Administrator replaced the primary PDF: Uploaded corrupt scan",
+    );
   });
 });

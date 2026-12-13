@@ -1,12 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { requireRole } from "./_guards";
+import { makeError } from "./result";
 import { createAdminClient } from "../supabase/admin";
 import { createClient } from "../supabase/server";
 import {
+  adminReplaceSubmissionPdf,
   adminUpdateSubmissionMetadata,
   deleteReviewComment,
   finalizeReviewAcceptance,
 } from "./review-service";
+import {
+  removeThesisFileFromStorage,
+  uploadAdminThesisPdfToStorage,
+} from "../upload/storage-helper";
 import type { CurrentUser } from "./types";
 
 vi.mock("server-only", () => ({}));
@@ -26,6 +32,7 @@ vi.mock("../upload/storage-helper", () => ({
   removeTeaserThumbnailFromStaging: vi.fn(),
   promoteTeaserThumbnailToPublic: vi.fn(),
   removePublicTeaserThumbnail: vi.fn(),
+  uploadAdminThesisPdfToStorage: vi.fn(),
   uploadTeaserThumbnailToStaging: vi.fn(),
   uploadAdminTeaserThumbnailToStaging: vi.fn(),
   uploadThesisFileToStorage: vi.fn(),
@@ -367,5 +374,146 @@ describe("review-service", () => {
         addressed_by_user_id: "admin-1",
       }),
     ]);
+  });
+
+  it("blocks moderators from replacing a Supabase submission PDF", async () => {
+    vi.mocked(requireRole).mockRejectedValue(
+      makeError("FORBIDDEN", "Administrator access is required."),
+    );
+
+    const pdfFile = new File(["%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF"], "replacement.pdf", {
+      type: "application/pdf",
+    });
+    const result = await adminReplaceSubmissionPdf({
+      thesisId: 7,
+      file: pdfFile,
+    });
+
+    expect(requireRole).toHaveBeenCalledWith(["admin"]);
+    expect(result).toEqual({
+      data: null,
+      error: { code: "FORBIDDEN", message: "Administrator access is required." },
+    });
+    expect(uploadAdminThesisPdfToStorage).not.toHaveBeenCalled();
+  });
+
+  it("allows admins to replace a Supabase submission PDF, resolve pdf_general comments, audit, and remove the old file", async () => {
+    const admin = makeUser({ id: "admin-1", role: "admin" });
+    vi.mocked(requireRole).mockResolvedValue(admin);
+    vi.mocked(uploadAdminThesisPdfToStorage).mockResolvedValue({
+      filePath: "admin/admin-1/new-folder/replacement.pdf",
+    });
+    vi.mocked(removeThesisFileFromStorage).mockResolvedValue(null);
+
+    const supabaseMock = makeReviewSubmissionSupabaseMock({
+      thesis: makeReviewThesisRow(),
+      comments: [],
+    });
+    vi.mocked(createClient).mockResolvedValue(supabaseMock as never);
+
+    const fileDemoteEq = vi.fn(async () => ({ error: null }));
+    const fileUpdate = vi.fn(() => ({ eq: fileDemoteEq }));
+    const fileInsert = vi.fn(async () => ({ error: null }));
+    const commentIsNull = vi.fn(async () => ({ error: null }));
+    const commentEqField = vi.fn(() => ({ is: commentIsNull }));
+    const commentEqThesis = vi.fn(() => ({ eq: commentEqField }));
+    const commentUpdate = vi.fn(() => ({ eq: commentEqThesis }));
+    const commentInsert = vi.fn(async () => ({ error: null }));
+    const auditInsert = vi.fn(async () => ({ error: null }));
+
+    const adminMock = {
+      from: vi.fn((table: string) => {
+        if (table === "theses") {
+          return {
+            select: vi.fn(() => ({
+              eq: vi.fn(() => ({
+                maybeSingle: vi.fn(async () => ({
+                  data: { id: 7, review_status: "for_review" },
+                  error: null,
+                })),
+              })),
+            })),
+            update: vi.fn(() => ({
+              eq: vi.fn(async () => ({ error: null })),
+            })),
+          };
+        }
+        if (table === "thesis_files") {
+          return {
+            select: vi.fn(() => ({
+              eq: vi.fn(() => ({
+                eq: vi.fn(() => ({
+                  eq: vi.fn(() => ({
+                    maybeSingle: vi.fn(async () => ({
+                      data: { id: 4, storage_path: "uploads/member-1/old/paper.pdf" },
+                      error: null,
+                    })),
+                  })),
+                })),
+              })),
+            })),
+            update: fileUpdate,
+            insert: fileInsert,
+          };
+        }
+        if (table === "thesis_review_comments") {
+          return {
+            update: commentUpdate,
+            insert: commentInsert,
+          };
+        }
+        if (table === "thesis_audits") {
+          return {
+            insert: auditInsert,
+          };
+        }
+        if (table === "users") {
+          return {
+            select: vi.fn(() => ({
+              in: vi.fn(async () => ({ data: [], error: null })),
+            })),
+          };
+        }
+        return makeQueryChain({ data: [], error: null });
+      }),
+    };
+    vi.mocked(createAdminClient).mockReturnValue(adminMock as never);
+
+    const pdfFile = new File(["%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF"], "replacement.pdf", {
+      type: "application/pdf",
+    });
+    const result = await adminReplaceSubmissionPdf({
+      thesisId: 7,
+      file: pdfFile,
+      correctionReason: "Wrong scan uploaded",
+    });
+
+    expect(result.error).toBeNull();
+    expect(uploadAdminThesisPdfToStorage).toHaveBeenCalledWith(pdfFile, "admin-1");
+    expect(fileDemoteEq).toHaveBeenCalledWith("id", 4);
+    expect(fileInsert).toHaveBeenCalledWith({
+      thesis_id: 7,
+      storage_path: "admin/admin-1/new-folder/replacement.pdf",
+      file_type: "application/pdf",
+      is_primary: true,
+    });
+    expect(commentEqField).toHaveBeenCalledWith("field_key", "pdf_general");
+    expect(commentInsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        thesis_id: 7,
+        field_key: "pdf_general",
+        comment: "Admin PDF replacement: Wrong scan uploaded",
+      }),
+    );
+    expect(auditInsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        thesis_id: 7,
+        changed_by_user_id: "admin-1",
+        event: "pdf_replaced",
+      }),
+    );
+    expect(removeThesisFileFromStorage).toHaveBeenCalledWith(
+      "uploads/member-1/old/paper.pdf",
+    );
   });
 });
