@@ -15,13 +15,21 @@ function pageHref(page: number) {
   return page > 1 ? `/admin/activity?page=${page}` : "/admin/activity";
 }
 
+function normalizeReviewBasePath(value?: string) {
+  const trimmed = value?.trim().replace(/\/+$/, "");
+  return trimmed || "/admin/review";
+}
+
 export function AdminActivityView({
   items,
   pagination,
+  reviewBasePath = "/admin/review",
 }: {
   items: AdminActivityItem[];
   pagination: PaginationMeta;
+  reviewBasePath?: string;
 }) {
+  const normalizedReviewBasePath = normalizeReviewBasePath(reviewBasePath);
   const totalPages = Math.max(1, Math.ceil(pagination.total_count / pagination.limit));
   const hasPreviousPage = pagination.page > 1;
   const hasNextPage = pagination.page < totalPages;
@@ -48,7 +56,7 @@ export function AdminActivityView({
             {items.map((item) => (
               <li key={item.id} className="py-4 first:pt-0 last:pb-0">
                 <Link
-                  href={`/admin/review/${item.thesisId}`}
+                  href={`${normalizedReviewBasePath}/${item.thesisId}`}
                   prefetch={false}
                   className="block rounded-[7px] p-2 -m-2 transition hover:bg-[var(--color-text)]/5 focus:outline-none focus:ring-2 focus:ring-[var(--color-brand-bright)]"
                   aria-label={`Open ${item.thesisTitle} review activity`}

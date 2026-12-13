@@ -1,7 +1,7 @@
 # Plan: Admin Dashboard & Activity Log Migration to DCISM PostgreSQL
 
-> [!WARNING]
-> **Plan Status: PENDING DECISIONS** — 3 decision gates require your input before implementation begins. This document is planning and onboarding only; no application code or database changes have been made.
+> [!TIP]
+> **Plan Status: READY** — Decisions 1–3 resolved (1A, 2A, 3.1A, 3.2C1, 3.3A, plus Phase 1 scratch indexes). Implementing Phases 1–3; verification remains pending human approval.
 
 **Target Feature:** `/admin/dashboard`, `/admin/activity`, `Alexandria/lib/services/admin-dashboard-service.ts`, `Alexandria/lib/services/admin-activity-service.ts`, and related school queue links  
 **Related Docs:** [School Review Role and Approval Policy](../decisions/school-review-role-and-approval-policy.md) · [School Postgres Data Migration Plan](school-postgres-data-migration-plan.md) · [User & Role Management Plan](school-postgres-user-management-plan.md)
@@ -69,47 +69,47 @@ Unlike `/school/review`, `/admin/dashboard` and `/admin/activity` currently **al
 ### Phase 1: Routing & Isolation Strategy
 
 > [!IMPORTANT]
-> **Decision 1: Unified `/admin/*` Flag Dispatch vs. Separate `/school/*` Routes** — *Choose one.*
+> **Decision 1: Unified `/admin/*` Flag Dispatch vs. Separate `/school/*` Routes** — *Resolved: **Option A**.*
 >
 > - A) **Keep `/admin/dashboard` and `/admin/activity` as the canonical URLs; switch data loaders inside them when `isSchoolThesisUploadEnabled()` is `true`, and pass `reviewBasePath="/school/review"` (or `"/admin/review"`) to views** — Matches `AdminSidebar`, `getPostAuthDestination`, `ProfilePage`, and `app/admin/actions.ts` `revalidatePath` with zero duplicated pages.
 > - B) **Create `/school/dashboard` and `/school/activity` (matching `/school/review` and `/school/submissions`)** — Keeps `/admin/*` purely Supabase, but requires updating `AdminSidebar`, `WorkspaceSidebar`, `getPostAuthDestination`, and `app/admin/actions.ts` so staff aren't dropped onto Supabase `/admin/dashboard` after login.
 >
-> ❓ *Kairou's lean: Option A — staff already land on `/admin/dashboard` via `getPostAuthDestination` and `AdminSidebar`; passing `reviewBasePath` prevents any cross-DB ID collision while keeping navigation unified.*
+> ✅ *Selected: Option A — staff already land on `/admin/dashboard` via `getPostAuthDestination` and `AdminSidebar`; passing `reviewBasePath` prevents any cross-DB ID collision while keeping navigation unified.*
 
 > [!IMPORTANT]
-> **Decision 2: Feature Gate & Pool Choice** — *Choose one.*
+> **Decision 2: Feature Gate & Pool Choice** — *Resolved: **Option A**.*
 >
 > - A) **Gate school dashboard & activity on `isSchoolThesisUploadEnabled()` and query via `getSchoolWritePool()`** — Requires **zero new SQL grants** (`write_login` already has `SELECT` on `theses`, `thesis_authors`, `thesis_review_comments`, and `thesis_audits`) and stays aligned with `/school/review`.
 > - B) **Run school dashboard & activity whenever `isSchoolThesisBrowseEnabled()` is `true`** — Would require expanding `grant-scratch-browse-login.sql` so `browse_login` can read `thesis_review_comments` and `thesis_audits`, and breaks when `write_login` credentials are absent.
 >
-> ❓ *Kairou's lean: Option A — staff review/activity/dashboard only make sense when the write/review workflow (`isSchoolThesisUploadEnabled()`) is enabled, and `write_login` already holds the exact `SELECT` permissions.*
+> ✅ *Selected: Option A — staff review/activity/dashboard only make sense when the write/review workflow (`isSchoolThesisUploadEnabled()`) is enabled, and `write_login` already holds the exact `SELECT` permissions.*
 
 > [!IMPORTANT]
-> **Decision 3: Moderator `trashed` Audits, Author Search & `recent_uploads` Parity** — *Collapsed lower-stakes choices.*
+> **Decision 3: Moderator `trashed` Audits, Adviser Search & `recent_uploads` Parity** — *Resolved: **3.1 A, 3.2 C1, 3.3 A**.*
 >
-> | Choice | Option A | Option B | Kairou's Lean |
+> | Choice | Option A | Option B / C | Selected |
 > | --- | --- | --- | --- |
 > | Moderator `trashed` audits | Exclude `t.review_status = 'trashed'` for moderators | Mirror Supabase (include all `thesis_audits`) | **Option A** (prevents dead `FORBIDDEN` links for moderators) |
-> | `scope=author` search | Keep `contribution_role = 'author'` only | Match any `thesis_authors` row (authors + advisers) | **Option A** (matches label "Author") |
+> | Author / adviser search | Keep `contribution_role = 'author'` only | **C1:** Add dedicated `scope=adviser` (`contribution_role = 'adviser'`) in school mode UI + `listSchoolReviewSubmissions()`, keeping `scope=author` as authors only | **Option C1** (school-only `"Adviser"` option leaves Supabase untouched) |
 > | `recent_uploads` in DTO | Return `recent_uploads: []` (unused by UI) | Query top 5 non-trashed uploads | **Option A** (no wasted query) |
 
 ---
 
-## 4. Phased Implementation Plan (Draft — Do Not Execute Until Decisions Are Resolved)
+## 4. Phased Implementation Plan
 
 ### Phase 1 — Optional Scratch Index & Service Layer (`Alexandria/lib/services/`)
-- [ ] *(Optional additive SQL)* Add `docs/sql/school-postgres/add-scratch-dashboard-indexes.sql` creating `thesis_audits_updated_id_idx (updated_at DESC, id DESC)` and `theses_status_created_idx (review_status, created_at DESC, id DESC)`.
-- [ ] Add `school-admin-dashboard-service.ts` (`getSchoolAdminDashboardSnapshot`) and `school-admin-activity-service.ts` (`listSchoolAdminActivity`), mirroring `AdminDashboardSnapshot` and `listAdminActivity` contracts, reusing `loadSupabaseUserNames()` (and later joining local `users` once [User & Role Management Plan](school-postgres-user-management-plan.md) lands).
-- [ ] Reuse existing `listSchoolReviewSubmissions()` in `school-review-service.ts` for `/admin/dashboard` queue results.
+- [x] *(Optional additive SQL)* Add `docs/sql/school-postgres/add-scratch-dashboard-indexes.sql` creating `thesis_audits_updated_id_idx (updated_at DESC, id DESC)` and `theses_status_created_idx (review_status, created_at DESC, id DESC)`.
+- [x] Add `school-admin-dashboard-service.ts` (`getSchoolAdminDashboardSnapshot`) and `school-admin-activity-service.ts` (`listSchoolAdminActivity`), mirroring `AdminDashboardSnapshot` and `listAdminActivity` contracts, reusing `loadSupabaseUserNames()` via `school-user-names.ts` (and later joining local `users` once [User & Role Management Plan](school-postgres-user-management-plan.md) lands).
+- [x] Reuse existing `listSchoolReviewSubmissions()` in `school-review-service.ts` for `/admin/dashboard` queue results and extend it with `searchScope: "adviser"`.
 
 ### Phase 2 — Route & Component Wiring (`Alexandria/app/admin/`)
-- [ ] Update `Alexandria/app/admin/dashboard/page.tsx` and `Alexandria/app/admin/activity/page.tsx` to dispatch to the school services when `isSchoolThesisUploadEnabled()` is `true`.
-- [ ] Add `reviewBasePath` prop (default `"/admin/review"`, `"/school/review"` in school mode) to `AdminDashboardView` and `AdminActivityView` so queue `Review` buttons and `Recent Activity` items never cross DB boundaries.
-- [ ] *(Deferred Teaser UI placeholder)* Where `showTeaser={false}` or `showTeaserSection={false}` hides teaser thumbnails in `StepUpload`, `StepReview`, `ReviewDetailClient`, and `MemberCorrectionClient`, render a muted `"Unavailable for now"` note instead of silently omitting the field (pending your confirmation).
+- [x] Update `Alexandria/app/admin/dashboard/page.tsx` and `Alexandria/app/admin/activity/page.tsx` to dispatch to the school services when `isSchoolThesisUploadEnabled()` is `true`.
+- [x] Add `reviewBasePath` prop (default `"/admin/review"`, `"/school/review"` in school mode) and `supportsAdviserSearch` prop to `AdminDashboardView` and `AdminActivityView` so queue `Review` buttons and `Recent Activity` items never cross DB boundaries and `"Adviser"` search appears only in school mode.
+- [x] *(Deferred Teaser UI placeholder)* Where `showTeaser={false}` or `showTeaserSection={false}` hides teaser thumbnails in `StepUpload`, `StepReview`, `ReviewDetailClient`, and `MemberCorrectionClient`, render a muted `"Unavailable for now"` note instead of silently omitting the field (already completed on `main`).
 
 ### Phase 3 — Unit & Component Tests
-- [ ] Add Vitest suites for `getSchoolAdminDashboardSnapshot` and `listSchoolAdminActivity` (metrics excluding `trashed`, department counts, pagination bounds, actor fallback `"Unknown user"`, moderator `trashed` handling).
-- [ ] Add component/page tests verifying `AdminDashboardView` and `AdminActivityView` render `/school/review/<id>` links when `reviewBasePath="/school/review"`.
+- [x] Add Vitest suites for `getSchoolAdminDashboardSnapshot`, `listSchoolAdminActivity`, and `listSchoolReviewSubmissions` adviser search (metrics excluding `trashed`, department counts, pagination bounds, actor fallback `"Unknown user"`, moderator `trashed` handling).
+- [x] Add component/page tests verifying `AdminDashboardView`, `AdminActivityView`, `AdminDashboardPage`, and `AdminActivityPage` dispatch cleanly and render `/school/review/<id>` links when `reviewBasePath="/school/review"`.
 
 ---
 
@@ -117,4 +117,4 @@ Unlike `/school/review`, `/admin/dashboard` and `/admin/activity` currently **al
 
 - **Knowledge-First:** Grounded directly in `admin-dashboard-service.ts`, `admin-activity-service.ts`, `school-review-service.ts`, `admin-dashboard-view.tsx`, `admin-activity-view.tsx`, `admin-sidebar.tsx`, `add-scratch-review-tables.sql`, and `grant-scratch-review-write.sql`.
 - **SOLID / DRY:** Reuses existing `listSchoolReviewSubmissions()`, `loadSupabaseUserNames()`, and UI components (`AdminDashboardView`, `AdminActivityView`) instead of duplicating views under `/school/dashboard`.
-- **Verification Gate:** Implementation, SQL execution, and test runs remain pending until Decisions 1–3 are resolved and human review approves execution.
+- **Verification Gate:** Phases 1–3 code and tests are written; SQL execution, test runs, typecheck/lint/build verification, and commits remain pending human review approval.

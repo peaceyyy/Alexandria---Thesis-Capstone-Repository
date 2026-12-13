@@ -4,7 +4,7 @@ import type { ProjectProgress } from "../domain/progress-policy";
 
 // ─── Primitives ──────────────────────────────────────────────────────────────
 export type ReviewStatus = "for_review" | "flagged" | "accepted" | "trashed";
-export type ReviewSearchScope = "title" | "author";
+export type ReviewSearchScope = "title" | "author" | "adviser";
 export type UserRole = "admin" | "moderator" | "member";
 export type Affiliation = "student" | "alumni" | "professor";
 export type ContributionRole = "author" | "adviser";

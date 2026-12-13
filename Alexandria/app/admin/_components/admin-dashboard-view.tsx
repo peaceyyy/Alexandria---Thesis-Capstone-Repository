@@ -5,12 +5,13 @@ import {
   Check,
   Clock,
   ListFilter,
+  Presentation,
   RefreshCw,
   Search,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { Popover } from "@base-ui/react/popover";
 import { DEPARTMENTS, type Department } from "@/lib/domain/departments";
 import {
@@ -49,6 +50,7 @@ const SEARCH_SCOPES: Array<{
 }> = [
   { value: "title", label: "Title", placeholder: "Search titles" },
   { value: "author", label: "Author", placeholder: "Search authors" },
+  { value: "adviser", label: "Adviser", placeholder: "Search advisers" },
 ];
 
 const STATUS_FILTERS: Array<{
@@ -75,48 +77,57 @@ function formatDate(value: string, includeTime = false) {
     : dateFormatter.format(date);
 }
 
-const reviewQueueColumns: Column<ReviewSubmissionListItem>[] = [
-  {
-    key: "title",
-    header: "Title",
-    className: "max-w-[260px]",
-  },
-  {
-    key: "authors",
-    header: "Authors",
-    render: (row) =>
-      row.authors.length > 0
-        ? row.authors.slice(0, 2).join(", ")
-        : "Unknown author",
-  },
-  {
-    key: "submittedAt",
-    header: "Submitted",
-    render: (row) => formatDate(row.submittedAt),
-  },
-  {
-    key: "reviewStatus",
-    header: "Status",
-    render: (row) => <StatusBadge status={row.reviewStatus} quietSettled />,
-  },
-  {
-    key: "commentCount",
-    header: "Comments",
-  },
-  {
-    key: "id",
-    header: "Action",
-    render: (row) => (
-      <Link
-        href={`/admin/review/${row.id}`}
-        prefetch={false}
-        className="inline-flex items-center justify-center rounded-[7px] border border-[var(--color-brand-bright)]/40 bg-[var(--color-brand-bright)]/10 px-3 py-1.5 text-[12px] font-semibold text-[var(--color-brand-bright)] transition hover:border-[var(--color-brand-bright)]/70 hover:bg-[var(--color-brand-bright)]/15"
-      >
-        Review
-      </Link>
-    ),
-  },
-];
+function normalizeReviewBasePath(value?: string) {
+  const trimmed = value?.trim().replace(/\/+$/, "");
+  return trimmed || "/admin/review";
+}
+
+function buildReviewQueueColumns(
+  reviewBasePath: string,
+): Column<ReviewSubmissionListItem>[] {
+  return [
+    {
+      key: "title",
+      header: "Title",
+      className: "max-w-[260px]",
+    },
+    {
+      key: "authors",
+      header: "Authors",
+      render: (row) =>
+        row.authors.length > 0
+          ? row.authors.slice(0, 2).join(", ")
+          : "Unknown author",
+    },
+    {
+      key: "submittedAt",
+      header: "Submitted",
+      render: (row) => formatDate(row.submittedAt),
+    },
+    {
+      key: "reviewStatus",
+      header: "Status",
+      render: (row) => <StatusBadge status={row.reviewStatus} quietSettled />,
+    },
+    {
+      key: "commentCount",
+      header: "Comments",
+    },
+    {
+      key: "id",
+      header: "Action",
+      render: (row) => (
+        <Link
+          href={`${reviewBasePath}/${row.id}`}
+          prefetch={false}
+          className="inline-flex items-center justify-center rounded-[7px] border border-[var(--color-brand-bright)]/40 bg-[var(--color-brand-bright)]/10 px-3 py-1.5 text-[12px] font-semibold text-[var(--color-brand-bright)] transition hover:border-[var(--color-brand-bright)]/70 hover:bg-[var(--color-brand-bright)]/15"
+        >
+          Review
+        </Link>
+      ),
+    },
+  ];
+}
 
 export function AdminDashboardView({
   snapshot,
@@ -130,6 +141,8 @@ export function AdminDashboardView({
   reviewQueuePage,
   reviewQueueTotalPages,
   viewerRole,
+  reviewBasePath = "/admin/review",
+  supportsAdviserSearch = false,
 }: {
   snapshot: AdminDashboardSnapshot;
   reviewQueue: ReviewSubmissionListItem[];
@@ -142,17 +155,27 @@ export function AdminDashboardView({
   reviewQueuePage: number;
   reviewQueueTotalPages: number;
   viewerRole: Extract<UserRole, "admin" | "moderator">;
+  reviewBasePath?: string;
+  supportsAdviserSearch?: boolean;
 }) {
   const router = useRouter();
   const [isRefreshing, startRefresh] = useTransition();
   const [searchQuery, setSearchQuery] = useState(query);
   const searchTimeoutRef = useRef<number | null>(null);
   const lastSubmittedQueryRef = useRef(query);
+  const normalizedReviewBasePath = normalizeReviewBasePath(reviewBasePath);
+  const reviewQueueColumns = useMemo(
+    () => buildReviewQueueColumns(normalizedReviewBasePath),
+    [normalizedReviewBasePath],
+  );
   const largestDepartmentCount = snapshot.research_by_department[0]?.count ?? 0;
   const visibleStatusFilters =
     viewerRole === "admin"
       ? STATUS_FILTERS
       : STATUS_FILTERS.filter((filter) => filter.value !== "trashed");
+  const visibleSearchScopes = supportsAdviserSearch
+    ? SEARCH_SCOPES
+    : SEARCH_SCOPES.filter((scope) => scope.value !== "adviser");
 
   const buildDashboardUrl = useCallback(
     (
@@ -247,18 +270,27 @@ export function AdminDashboardView({
   }
 
   const activeSearchScope =
-    SEARCH_SCOPES.find((scope) => scope.value === searchScope) ??
-    SEARCH_SCOPES[0];
+    visibleSearchScopes.find((scope) => scope.value === searchScope) ??
+    visibleSearchScopes[0];
 
   return (
     <div className="flex flex-col gap-6 p-8">
-      <h1 className="text-2xl font-semibold text-[var(--color-text)]">
-        Good day,{" "}
-        <span className="font-bold text-[var(--color-text)]">
-          {snapshot.viewer.profile_name}
-        </span>
-        !
-      </h1>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <h1 className="text-2xl font-semibold text-[var(--color-text)]">
+          Good day,{" "}
+          <span className="font-bold text-[var(--color-text)]">
+            {snapshot.viewer.profile_name}
+          </span>
+          !
+        </h1>
+        <Link
+          href="/admin/demo"
+          className="inline-flex h-9 items-center gap-2 rounded-[6px] border border-[var(--color-separator)] bg-[var(--color-surface-alt)] px-3.5 text-[13px] font-semibold text-[var(--color-text-muted)] transition hover:border-[var(--color-brand-bright)]/50 hover:text-[var(--color-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-brand-bright)]"
+        >
+          <Presentation size={15} aria-hidden />
+          <span>Presentation demo</span>
+        </Link>
+      </div>
 
       <div className="grid grid-cols-2 gap-4 max-sm:grid-cols-1">
         <StatCard
@@ -269,7 +301,7 @@ export function AdminDashboardView({
         <StatCard
           icon={Clock}
           value={snapshot.metrics.pending_docs}
-          label="Pending Docs"
+          label="Pending  "
         />
       </div>
 
@@ -346,7 +378,7 @@ export function AdminDashboardView({
                         role="group"
                         aria-label="Search field"
                       >
-                        {SEARCH_SCOPES.map((scope) => {
+                        {visibleSearchScopes.map((scope) => {
                           const isActive = scope.value === searchScope;
                           return (
                             <button
@@ -458,7 +490,7 @@ export function AdminDashboardView({
               {snapshot.recent_activity.map((item) => (
                 <li key={item.id}>
                   <Link
-                    href={`/admin/review/${item.thesisId}`}
+                    href={`${normalizedReviewBasePath}/${item.thesisId}`}
                     prefetch={false}
                     className="block rounded-[6px] p-1.5 -m-1.5 transition hover:bg-[var(--color-text)]/5 focus:outline-none focus:ring-2 focus:ring-[var(--color-brand-bright)]"
                     aria-label={`Open ${item.thesisTitle} review activity`}

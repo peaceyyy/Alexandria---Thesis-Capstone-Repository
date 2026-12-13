@@ -1,6 +1,10 @@
 import { AdminActivityView } from "@/app/admin/_components/admin-activity-view";
 import { AdminDataState } from "@/app/admin/_components/admin-data-state";
 import { listAdminActivity } from "@/lib/services/admin-activity-service";
+import { listSchoolAdminActivity } from "@/lib/services/school-admin-activity-service";
+import { isSchoolThesisUploadEnabled } from "@/lib/services/school-thesis-upload-config";
+
+export const dynamic = "force-dynamic";
 
 const ADMIN_ACTIVITY_PAGE_SIZE = 20;
 
@@ -19,10 +23,14 @@ export default async function AdminActivityPage({
   searchParams: Promise<{ page?: string | string[] }>;
 }) {
   const params = await searchParams;
-  const result = await listAdminActivity({
+  const schoolUploadEnabled = await isSchoolThesisUploadEnabled();
+  const activityParams = {
     page: parsePage(params.page),
     limit: ADMIN_ACTIVITY_PAGE_SIZE,
-  });
+  };
+  const result = schoolUploadEnabled
+    ? await listSchoolAdminActivity(activityParams)
+    : await listAdminActivity(activityParams);
 
   if (result.error || !result.data || !result.meta) {
     return (
@@ -36,5 +44,11 @@ export default async function AdminActivityPage({
     );
   }
 
-  return <AdminActivityView items={result.data} pagination={result.meta} />;
+  return (
+    <AdminActivityView
+      items={result.data}
+      pagination={result.meta}
+      reviewBasePath={schoolUploadEnabled ? "/school/review" : "/admin/review"}
+    />
+  );
 }

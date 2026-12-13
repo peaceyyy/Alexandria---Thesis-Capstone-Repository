@@ -6,7 +6,6 @@ import { parseLessonEntries, serializeLessonEntries } from "../domain/lessons";
 import { getProgressRequirementErrors, isProjectProgress, type ProjectProgress } from "../domain/progress-policy";
 import { getDirectlyEditedReviewFieldKeys } from "../review/correction-state";
 import { isResearchAreaId, isSerializedResearchAreaIds } from "../domain/research-areas";
-import { createAdminClient } from "../supabase/admin";
 import { THESIS_PDF_MIME_TYPE, validateThesisPdf } from "../upload/file-validation";
 import { getCurrentCalendarDate, isValidCalendarDate, isValidHttpUrl } from "../upload/submission-validation";
 import { requireRole, requireSession } from "./_guards";
@@ -18,6 +17,7 @@ import {
   type PromotedSchoolPdf,
 } from "./school-thesis-files";
 import { getSchoolWritePool, isSchoolThesisUploadEnabled } from "./school-thesis-upload-config";
+import { loadSupabaseUserNames } from "./school-user-names";
 import type {
   AddReviewCommentInput,
   AdminReplaceSubmissionPdfInput,
@@ -143,29 +143,6 @@ function normalizeOptionalString(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const trimmed = value.trim();
   return trimmed.length > 0 ? trimmed : null;
-}
-
-async function loadSupabaseUserNames(userIds: string[]): Promise<Map<string, string>> {
-  const uniqueIds = [...new Set(userIds.filter(Boolean))];
-  if (uniqueIds.length === 0) return new Map();
-
-  try {
-    const supabase = createAdminClient();
-    const { data, error } = await supabase
-      .from("users")
-      .select("id, profile_name")
-      .in("id", uniqueIds);
-    if (error || !data) return new Map();
-
-    return new Map(
-      (data as Array<{ id: string; profile_name: string | null }>).map((row) => [
-        row.id,
-        row.profile_name || "Unknown user",
-      ]),
-    );
-  } catch {
-    return new Map();
-  }
 }
 
 async function loadSchoolReviewBundle(
@@ -559,7 +536,10 @@ export async function listSchoolReviewSubmissions(
     if (params.researchArea && !isResearchAreaId(params.researchArea)) {
       return err(makeError("VALIDATION_FAILED", "A valid research area is required."));
     }
-    const searchScope: ReviewSearchScope = params.searchScope === "author" ? "author" : "title";
+    const searchScope: ReviewSearchScope =
+      params.searchScope === "author" || params.searchScope === "adviser"
+        ? params.searchScope
+        : "title";
 
     const page = typeof params.page === "number" && Number.isInteger(params.page) && params.page >= 1
       ? params.page
@@ -590,12 +570,12 @@ export async function listSchoolReviewSubmissions(
         ${params.department ? sql`AND t.department = ${params.department}` : sql``}
         ${researchAreaPattern ? sql`AND t.research_area ~ ${researchAreaPattern}` : sql``}
         ${searchPattern ? (
-          searchScope === "author"
+          searchScope === "author" || searchScope === "adviser"
             ? sql`AND EXISTS (
                 SELECT 1
                 FROM alexandria_scratch.thesis_authors AS a
                 WHERE a.thesis_id = t.id
-                  AND a.contribution_role = 'author'
+                  AND a.contribution_role = ${searchScope}
                   AND a.display_name ~* ${searchPattern}
               )`
             : sql`AND t.title ~* ${searchPattern}`

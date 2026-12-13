@@ -7,7 +7,12 @@ import { getCurrentUser } from "@/lib/services/auth-service";
 import { isDepartment, type Department } from "@/lib/domain/departments";
 import { isResearchAreaId, type ResearchAreaId } from "@/lib/domain/research-areas";
 import { listReviewSubmissions } from "@/lib/services/review-service";
+import { getSchoolAdminDashboardSnapshot } from "@/lib/services/school-admin-dashboard-service";
+import { listSchoolReviewSubmissions } from "@/lib/services/school-review-service";
+import { isSchoolThesisUploadEnabled } from "@/lib/services/school-thesis-upload-config";
 import type { ReviewSearchScope, ReviewStatus } from "@/lib/services/types";
+
+export const dynamic = "force-dynamic";
 
 type DashboardStatusFilter = ReviewStatus | "all";
 
@@ -30,9 +35,14 @@ function parseDepartment(value?: string | string[]): Department | undefined {
   return department && isDepartment(department) ? department : undefined;
 }
 
-function parseSearchScope(value?: string | string[]): ReviewSearchScope {
+function parseSearchScope(
+  value?: string | string[],
+  allowAdviserScope = false,
+): ReviewSearchScope {
   const scope = firstValue(value);
-  return scope === "author" ? scope : "title";
+  if (scope === "author") return "author";
+  if (allowAdviserScope && scope === "adviser") return "adviser";
+  return "title";
 }
 
 function parseResearchArea(value?: string | string[]): ResearchAreaId | undefined {
@@ -59,7 +69,10 @@ export default async function AdminDashboardPage({
 }) {
   const params = await searchParams;
   const requestedStatus = parseStatus(params.status);
-  const currentUserResult = await getCurrentUser();
+  const [currentUserResult, schoolUploadEnabled] = await Promise.all([
+    getCurrentUser(),
+    isSchoolThesisUploadEnabled(),
+  ]);
   const viewer = currentUserResult.data;
 
   if (!viewer) {
@@ -75,20 +88,25 @@ export default async function AdminDashboardPage({
   const status = requestedStatus;
   const department = parseDepartment(params.department);
   const query = firstValue(params.q)?.trim() ?? "";
-  const searchScope = parseSearchScope(params.scope);
+  const searchScope = parseSearchScope(params.scope, schoolUploadEnabled);
   const researchArea = parseResearchArea(params.research_area);
   const page = parsePage(params.page);
+  const queueParams = {
+    reviewStatus: status === "all" ? undefined : status,
+    department,
+    researchArea,
+    q: query || undefined,
+    searchScope,
+    page,
+    limit: DASHBOARD_QUEUE_PAGE_SIZE,
+  };
   const [snapshotResult, reviewQueueResult] = await Promise.all([
-    getAdminDashboardSnapshot(),
-    listReviewSubmissions({
-      reviewStatus: status === "all" ? undefined : status,
-      department,
-      researchArea,
-      q: query || undefined,
-      searchScope,
-      page,
-      limit: DASHBOARD_QUEUE_PAGE_SIZE,
-    }),
+    schoolUploadEnabled
+      ? getSchoolAdminDashboardSnapshot()
+      : getAdminDashboardSnapshot(),
+    schoolUploadEnabled
+      ? listSchoolReviewSubmissions(queueParams)
+      : listReviewSubmissions(queueParams),
   ]);
 
   if (
@@ -132,6 +150,8 @@ export default async function AdminDashboardPage({
         ),
       )}
       viewerRole={viewer.role}
+      reviewBasePath={schoolUploadEnabled ? "/school/review" : "/admin/review"}
+      supportsAdviserSearch={schoolUploadEnabled}
     />
   );
 }
