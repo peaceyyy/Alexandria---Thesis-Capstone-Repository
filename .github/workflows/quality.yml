@@ -17,26 +17,32 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
+      - uses: oven-sh/setup-bun@v2
         with:
-          node-version: 20
-          cache: npm
-          cache-dependency-path: Alexandria/package-lock.json
+          bun-version: "1.4.5"
+
+      - name: Cache Bun dependencies
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('Alexandria/bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-bun-
 
       - name: Install dependencies
         id: dependencies
-        run: npm ci
+        run: bun install --frozen-lockfile
 
       # Run every check after a successful install, even if another check fails.
       # Failed checks still fail the required verify job.
       - name: Lint
         if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
-        run: npm run lint
+        run: bun run lint
 
       - name: Type check
         if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
-        run: npm run typecheck
+        run: bun run typecheck
 
       - name: Production build
         if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
-        run: npm run build
+        run: bun run build

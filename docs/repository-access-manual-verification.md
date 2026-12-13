@@ -9,7 +9,7 @@ Use the worktree containing the reviewed access patch. This checklist covers app
 From the `Alexandria/` app directory, launch the existing local app after review:
 
 ```powershell
-npm run dev
+bun run dev
 ```
 
 Open the localhost URL printed by Next.js and go to `/home`. Use the existing dependencies and intended environment. If launch fails, paste the first error and stop; do not change dependencies or apply SQL just to clear it.
