@@ -23,5 +23,24 @@ describe("WorkspaceSidebar", () => {
     render(<WorkspaceSidebar role="member" profileName="Alex" />);
 
     expect(screen.getByRole("link", { name: /my submissions/i })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /^dashboard$/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /user management/i })).not.toBeInTheDocument();
+  });
+
+  it("shows Dashboard and Review queue for moderators without User Management or Presentation demo", () => {
+    render(<WorkspaceSidebar role="moderator" profileName="Mod" isSchoolUploadEnabled />);
+
+    expect(screen.getByRole("link", { name: /review queue/i })).toHaveAttribute("href", "/school/review");
+    expect(screen.getByRole("link", { name: /^dashboard$/i })).toHaveAttribute("href", "/admin/dashboard");
+    expect(screen.queryByRole("link", { name: /user management/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /presentation demo/i })).not.toBeInTheDocument();
+  });
+
+  it("shows Dashboard and User Management for admins without Presentation demo", () => {
+    render(<WorkspaceSidebar role="admin" profileName="Admin" isSchoolUploadEnabled />);
+
+    expect(screen.getByRole("link", { name: /^dashboard$/i })).toHaveAttribute("href", "/admin/dashboard");
+    expect(screen.getByRole("link", { name: /user management/i })).toHaveAttribute("href", "/admin/users");
+    expect(screen.queryByRole("link", { name: /presentation demo/i })).not.toBeInTheDocument();
   });
 });

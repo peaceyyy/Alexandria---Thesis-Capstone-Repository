@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import {
   BookOpen,
+  ClipboardList,
   FileText,
   LayoutDashboard,
   LockKeyhole,
@@ -64,6 +65,13 @@ function SidebarContent({
     ? pathname.startsWith("/school/submissions")
     : supabaseSubmissionsActive;
   const schoolReviewActive = pathname.startsWith("/school/review");
+  const adminDashboardActive =
+    pathname === "/admin/dashboard" ||
+    pathname.startsWith("/admin/dashboard/") ||
+    pathname.startsWith("/admin/activity") ||
+    pathname.startsWith("/admin/all-studies");
+  const adminUsersActive =
+    pathname === "/admin/users" || pathname.startsWith("/admin/users/");
   const [faqOpen, setFaqOpen] = useState(false);
   const [maintainersOpen, setMaintainersOpen] = useState(false);
 
@@ -147,14 +155,42 @@ function SidebarContent({
             title={isCollapsed ? "Review queue" : undefined}
             onClick={onNavigate}
           >
-            <LayoutDashboard size={15} aria-hidden />
+            <ClipboardList size={15} aria-hidden />
             <span className={styles.workspaceLabel}>Review queue</span>
           </Link>
         )}
       </nav>
 
+      {isPrivileged && (
+        <nav className={styles.workspaceNav} aria-label="Administration">
+          <p className={styles.workspaceNavLabel}>Admin</p>
+          <Link
+            href="/admin/dashboard"
+            className={cn(styles.workspaceAction, adminDashboardActive && styles.workspaceActionActive)}
+            aria-current={adminDashboardActive ? "page" : undefined}
+            title={isCollapsed ? "Dashboard" : undefined}
+            onClick={onNavigate}
+          >
+            <LayoutDashboard size={15} aria-hidden />
+            <span className={styles.workspaceLabel}>Dashboard</span>
+          </Link>
+          {role === "admin" && (
+            <Link
+              href="/admin/users"
+              className={cn(styles.workspaceAction, adminUsersActive && styles.workspaceActionActive)}
+              aria-current={adminUsersActive ? "page" : undefined}
+              title={isCollapsed ? "User Management" : undefined}
+              onClick={onNavigate}
+            >
+              <Users size={15} aria-hidden />
+              <span className={styles.workspaceLabel}>User Management</span>
+            </Link>
+          )}
+        </nav>
+      )}
+
       {!isCollapsed && (
-        <div className="mt-2 border-t border-[var(--color-separator)] pt-4 text-[11px] text-[var(--color-text-muted)]">
+        <div className="pt-1 text-[11px] text-[var(--color-text-muted)]">
           <div className="flex items-center gap-2 font-semibold uppercase tracking-[0.12em]">
             <LockKeyhole size={12} aria-hidden />
             <span>Coming later</span>
@@ -244,7 +280,7 @@ export function WorkspaceSidebar(props: WorkspaceSidebarProps) {
       <button
         type="button"
         onClick={() => setDrawerOpen(true)}
-        className="fixed left-0 top-4 z-30 inline-flex h-11 w-11 items-center justify-center rounded-r-md border border-l-0 border-[var(--color-separator-mid)] bg-[var(--color-surface)] text-[var(--color-text-muted)] transition-colors hover:border-[var(--color-brand-bright)]/30 hover:bg-[var(--color-surface-alt)] hover:text-[var(--color-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-brand-bright)]/30 xl:hidden"
+        className="fixed left-0 top-1/2 z-30 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-r-md border border-l-0 border-[var(--color-separator-mid)] bg-[var(--color-surface)] text-[var(--color-text-muted)] transition-colors hover:border-[var(--color-brand-bright)]/30 hover:bg-[var(--color-surface-alt)] hover:text-[var(--color-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-brand-bright)]/30 xl:hidden"
         aria-label="Open navigation"
         title="Open navigation"
       >
