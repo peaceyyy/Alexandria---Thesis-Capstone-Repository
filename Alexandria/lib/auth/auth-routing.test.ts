@@ -7,9 +7,9 @@ describe("getPostAuthDestination", () => {
   });
 
   it.each(["moderator", "admin"] as const)(
-    "sends %s to the shared admin dashboard",
+    "sends %s to the repository home",
     (role) => {
-      expect(getPostAuthDestination(role)).toBe("/admin/dashboard");
+      expect(getPostAuthDestination(role)).toBe("/home");
     },
   );
 
