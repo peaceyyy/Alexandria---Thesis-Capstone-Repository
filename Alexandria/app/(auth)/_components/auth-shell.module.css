@@ -1,93 +1,40 @@
 .shell {
   position: relative;
+  display: flex;
+  flex-direction: column;
   min-height: 100svh;
-  overflow: hidden;
+  overflow-x: clip;
   background: var(--color-bg);
+  color: var(--color-text);
 }
 
-.content {
-  position: relative;
-  z-index: 2;
-  width: min(854px, calc(100% - 48px));
-  padding: 47px 0 64px 69px;
-}
-
-.orbits {
+/* Softly blurred bottom wave echo of the landing page artwork so auth stays
+   grounded in the same palette without competing with form readability. */
+.waves {
   position: absolute;
-  inset: 0;
+  inset-inline: 0;
+  bottom: 0;
+  height: clamp(160px, 26vh, 260px);
   overflow: hidden;
   pointer-events: none;
+  opacity: 0.34;
+  filter: blur(18px);
+  transform: scale(1.06);
+  transform-origin: bottom center;
 }
 
-.orbit {
-  position: absolute;
-  border-radius: 50%;
+:global(:root[data-theme="light"]) .waves {
+  opacity: 0.18;
+  filter: blur(22px);
 }
 
-.orbitOuter {
-  top: -39.5%;
-  left: 59.4%;
-  width: 69.45vw;
-  aspect-ratio: 1000 / 1809;
-  background: #368bf3;
-}
-
-.orbitMiddle {
-  top: -21.8%;
-  left: 66.4%;
-  width: 55.56vw;
-  aspect-ratio: 800 / 1447.2;
-  background: #0571f5;
-}
-
-.orbitInner {
-  top: -4.1%;
-  left: 73.3%;
-  width: 41.67vw;
-  aspect-ratio: 600 / 1085.4;
-  background: #1752f0;
-}
-
-.formSlot {
-  width: 420px;
-  max-width: 100%;
-  margin-top: 32px;
-}
-
-@media (max-width: 760px) {
-  .shell {
-    overflow-y: auto;
+@media (max-width: 1023px) {
+  .waves {
+    height: 180px;
+    opacity: 0.24;
   }
 
-  .content {
-    width: 100%;
-    padding: 24px 20px 48px;
-  }
-
-  .orbits {
-    opacity: 0.2;
-  }
-
-  .orbitOuter {
-    top: -6%;
-    left: 58%;
-    width: 150vw;
-  }
-
-  .orbitMiddle {
-    top: 8%;
-    left: 70%;
-    width: 120vw;
-  }
-
-  .orbitInner {
-    top: 20%;
-    left: 82%;
-    width: 90vw;
-  }
-
-  .formSlot {
-    width: 100%;
-    margin-top: 24px;
+  :global(:root[data-theme="light"]) .waves {
+    opacity: 0.14;
   }
 }
