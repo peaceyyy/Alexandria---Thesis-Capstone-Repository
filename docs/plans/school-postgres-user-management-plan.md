@@ -1,10 +1,12 @@
 # Plan: User & Role Management Migration to DCISM PostgreSQL
 
-> [!WARNING]
-> **Plan Status: PENDING DECISIONS** — 4 decision gates require your input before implementation begins. This document is planning and onboarding only; no application code or database changes have been made.
+> [!NOTE]
+> **Plan Status: DEFERRED (Decision 1 = Option B Selected)** — On **2026-12-14**, the project owner selected **Option B**: keep both authentication (`auth.users`) and user profiles/roles/deactivation (`public.users`) on **Supabase** for operational convenience while DCISM PostgreSQL handles thesis & review data. **Do not apply DCISM `users` DDL, backfill, or `school-user-service.ts` migration right now.**
+>
+> **Canonical Decision Record & Future Option A Audit:** [User Management Ownership & Future Migration Audit](../decisions/user-management-ownership-and-migration-audit.md)
 
 **Target Feature:** `/admin/users`, `/admin/members`, `/admin/moderators`, `Alexandria/lib/services/user-service.ts`, and `Alexandria/lib/services/auth-service.ts` profile/role/deactivation integration  
-**Related Docs:** [School Hosting and Backend Transition Plan](school-hosting-and-backend-transition-plan.md) · [School Postgres Data Migration Plan](school-postgres-data-migration-plan.md) · [Supabase Access Audit](../reports/2026-12-01-alexandria-supabase-access-audit.md)
+**Related Docs:** [User Management Ownership & Future Migration Audit](../decisions/user-management-ownership-and-migration-audit.md) · [School Hosting and Backend Transition Plan](school-hosting-and-backend-transition-plan.md) · [School Postgres Data Migration Plan](school-postgres-data-migration-plan.md) · [Supabase Access Audit](../reports/2026-12-01-alexandria-supabase-access-audit.md)
 
 ---
 
@@ -40,7 +42,7 @@ Understanding the current Supabase split prevents split-brain bugs (e.g., an adm
 
 - **Auth & users remain 100% on Supabase** (`| Auth: Supabase`).
 - `alexandria_scratch.profile_links` (`docs/sql/changes/school-postgres-scratch-profile-links.sql`) stores only staging snapshot columns (`supabase_subject`, `source_role`, `source_active`, `imported_at`) and is explicitly ungranted (`REVOKE ALL ... FROM PUBLIC`) and never consulted at runtime.
-- `school-review-service.ts` (`loadSupabaseUserNames`) currently bridges the two databases by querying Supabase `public.users` via `createAdminClient()` to resolve `profile_name` for comment/audit UUIDs stored in `alexandria_scratch`.
+- `school-user-names.ts` (`loadSupabaseUserNames`) currently bridges the two databases by querying Supabase `public.users` via `createAdminClient()` to resolve `profile_name` for comment/audit UUIDs stored in `alexandria_scratch` (imported by `school-review-service.ts`, `school-admin-activity-service.ts`, and `school-admin-dashboard-service.ts`).
 
 ---
 
@@ -59,46 +61,30 @@ Understanding the current Supabase split prevents split-brain bugs (e.g., an adm
 
 ---
 
-## 3. Architecture Decisions (Blocking Gates)
+## 3. Resolved Decisions (2026-12-14) & Active Hardening Scope
 
-### Phase 1: Identity Boundary & Schema Design
+All four architectural gates are resolved in [User Management Ownership & Future Migration Audit](../decisions/user-management-ownership-and-migration-audit.md):
 
-> [!IMPORTANT]
-> **Decision 1: Auth vs. Profile Ownership** — *Choose one. Your answer determines how `auth-service.ts` and `user-service.ts` split.*
->
-> - A) **Keep Supabase Auth for login/email verification; move `users` profile/role/deactivation table to DCISM Postgres** — Preserves Supabase `@usc.edu.ph` email confirmation and session cookies while moving user management, role checks, and name lookups (`loadSupabaseUserNames`) onto DCISM Postgres.
-> - B) **Keep both Auth and `public.users` on Supabase permanently (DCISM Postgres stores only thesis records)** — Avoids cross-DB signup sync completely, at the cost of keeping a permanent runtime dependency on Supabase Database + `SUPABASE_SERVICE_ROLE_KEY` for user/reviewer lookups.
-> - C) **Full Auth migration off Supabase (build custom sessions, password hashing, and USC SMTP email verification on DCISM)** — Eliminates Supabase completely, but requires building and auditing auth, password reset, email delivery, and migrating all existing passwords.
->
-> ❓ *Kairou's lean: Option A — because you rely on Supabase email verification today, moving only `public.users` to DCISM Postgres removes all thesis/reviewer data dependencies on Supabase Database without rebuilding auth/SMTP.*
+| Gate | Resolution | Immediate Action (Now) | Future Option A Audit |
+| --- | --- | --- | --- |
+| **Decision 1** | **Option B (Stay on Supabase)** | Keep `auth.users` + `public.users` + `loadSupabaseUserNames` on Supabase; DCISM Postgres remains thesis-only. | Re-open only with departmental Postgres ops/backups or scale-out mandate. |
+| **Decision 2** | **Option B + Dual-Layer Ban (Audited for Option A); Ban Hook Enabled Now** | Added `auth.admin.updateUserById(..., { ban_duration })` + `user_banned` handling in Supabase Option B path. | Future cutover uses JIT `ON CONFLICT (id) DO NOTHING` on first verified login (`role = 'member'`), never trusting metadata role. |
+| **Decision 3** | **Option A + Dedicated Users Role (Audited for Option A)** | Kept `public.users.usc_id` nullable; rejected `"0"` placeholders; omitted `usc_id` from hot-path `.select(...)`. | Future cutover uses `DCISM_POSTGRES_USERS_ENABLED`, dedicated `DCISM_POSTGRES_USERS_USER` (unless DCISM slots force documented `write_login` fallback), `usc_id bigint NULL`, strict PII denial from `DCISM_POSTGRES_BROWSE_USER`, and `(id, profile_name)` local joins. |
+| **Decision 4** | **Nullified under Option B** | Zero DCISM backfill; `alexandria_scratch.profile_links` stays unused/locked down. Added read-only Supabase audit SQL (`docs/sql/checks/supabase/preflight/usc-id-and-users-audit.sql`). | Future cutover exports Supabase `public.users` preserving UUIDs, all roles, and `deactivated_by_user_id` before FKs/cleanup. |
 
-> [!IMPORTANT]
-> **Decision 2: Cross-DB User Provisioning & Deactivation Sync (if Option A is chosen)** — *Choose one.*
->
-> - A) **Eager insert on `registerMember()` + lazy idempotent `ON CONFLICT (id) DO NOTHING` upsert in `resolveCurrentUser()`** — Ensures newly signed-up accounts appear in `/admin/users` immediately while guaranteeing any edge-case auth user self-heals on first login.
-> - B) **Lazy upsert on first verified login only** — Zero risk of unverified signups cluttering `/admin/users` or failing a dual-write during registration, at the cost of new registrants not appearing in `/admin/users` until they confirm email and sign in once.
-> - C) **Deactivation via DCISM Postgres `deactivated_at` only vs. also calling Supabase Auth Admin `ban_duration`** — Per-request `resolveCurrentUser()` sign-out matches current Supabase behavior; optionally pairing with `auth.admin.updateUserById` blocks JWT refresh at Supabase Auth too.
->
-> ❓ *Kairou's lean: Option A + per-request `deactivated_at` check (with optional Supabase Admin ban hook) — gives immediate visibility in `/admin/users` and self-heals any missed signup write.*
-
-> [!IMPORTANT]
-> **Decision 3: DCISM Schema Target, Pool Boundary & Feature Gate** — *Choose one.*
->
-> - A) **Use `alexandria_scratch.users` (for staging) and a dedicated server-only `auth/admin` Postgres login (or `write_login`), gated behind a dedicated `DCISM_POSTGRES_USERS_ENABLED` flag** — Keeps `DCISM_POSTGRES_BROWSE_USER` strictly isolated from PII (`email`, `usc_id`) and lets you verify user migration independently of thesis browse/upload.
-> - B) **Tie directly into `isSchoolThesisUploadEnabled()` and use `getSchoolWritePool()`** — Fewer env vars and pools to provision, assuming `write_login` is allowed to read/write `users` whenever school upload is on.
->
-> ❓ *Kairou's lean: Option A for schema/flag isolation (`DCISM_POSTGRES_USERS_ENABLED`) and never grant `users` PII to `browse_login` — keeps the staging blast radius reversible until backfill is verified.*
-
-> [!NOTE]
-> **Decision 4: Backfill & `profile_links` Disposition** — *Your context shapes the migration timing.*
->
-> Do you want to export and backfill existing Supabase `public.users` rows (preserving UUIDs, roles, and `deactivated_by_user_id` history) into DCISM Postgres first so admins/moderators stay active, and retire `alexandria_scratch.profile_links` once `users` is live?
->
-> ❓ *Example answers: "Yes, backfill existing Supabase users first and retire `profile_links`" / "Keep staging synthetic users only in scratch, backfill real users only for the production schema"*
+### Option B Hardening Checklist (Active Scope)
+- [x] Add fail-closed Supabase Auth Admin `ban_duration` sync (`"876000h"` / `"none"`) to `deactivateUser()` / `reactivateUser()` in `Alexandria/lib/services/user-service.ts` and `"user_banned"` mapping in `Alexandria/lib/services/auth-service.ts`.
+- [x] Minimize `usc_id` PII exposure (omit from `resolveCurrentUser()` and `getUsers()` selects; return `usc_id: null`) and prevent `"0"` placeholders in `validateRegistrationInput()` and `registerMember()`.
+- [x] Add read-only Supabase preflight audit script at `docs/sql/checks/supabase/preflight/usc-id-and-users-audit.sql`.
+- [x] Add Vitest unit coverage in `Alexandria/lib/services/user-service.test.ts`, `Alexandria/lib/auth/auth-validation.test.ts`, `Alexandria/features/admin/user-service-hardening.test.ts`, and `Alexandria/features/admin/auth-service-hardening.test.ts`.
+- [ ] Human review & test verification (`bun run test:run` + Supabase SQL Editor run of `usc-id-and-users-audit.sql`).
 
 ---
 
-## 4. Phased Implementation Plan (Draft — Do Not Execute Until Decisions Are Resolved)
+## 4. Deferred Future Roadmap (Option A — Do Not Execute Under Option B)
+
+> [!WARNING]
+> **Deferred:** Execute Phases 1–3 below only if Decision 1 is flipped from Option B to Option A in the future. Follow the full technical specification and reference DDL in [User Management Ownership & Future Migration Audit](../decisions/user-management-ownership-and-migration-audit.md).
 
 ### Phase 1 — DCISM Postgres `users` Schema, Grants & Backfill
 - [ ] Draft forward SQL migration in `docs/sql/school-postgres/` creating `users` with parity columns (`id`, `email`, `profile_name`, `usc_id`, `role`, `affiliation`, `created_at`, `deactivated_at`, `deactivation_reason`, `deactivated_by_user_id`) and constraints (`role IN ('member', 'moderator', 'admin')`, non-empty `deactivation_reason` when deactivated).
@@ -120,4 +106,4 @@ Understanding the current Supabase split prevents split-brain bugs (e.g., an adm
 
 - **Knowledge-First:** Grounded directly in `user-service.ts`, `auth-service.ts`, `_guards.ts`, `admin-dashboard-backend.sql`, `school-postgres-scratch-profile-links.sql`, and `school-review-service.ts`.
 - **SOLID / Security by Default:** Keeps `DCISM_POSTGRES_BROWSE_USER` isolated from PII; enforces all role/deactivation invariants in server-side transactions backed by SQL constraints.
-- **Verification Gate:** Implementation, SQL execution, and test runs remain pending until Decisions 1–4 are resolved and human review approves execution.
+- **Verification Gate:** Implementation under Option B hardening is ready for human code review and test verification (`Human review approved; run verification.`). Future Option A cutover phases remain deferred.
