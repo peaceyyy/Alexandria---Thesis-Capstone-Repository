@@ -1,11 +1,44 @@
 import type {
+  Affiliation,
   FieldErrors,
   LoginInput,
   RegistrationFormInput,
 } from "./auth-contract";
 
+const VALID_AFFILIATIONS: ReadonlySet<string> = new Set<Affiliation>([
+  "student",
+  "alumni",
+  "professor",
+]);
+
+export function normalizeEmail(email: string): string {
+  return email.trim().toLowerCase();
+}
+
 export function isUscEmail(email: string): boolean {
   return /^[^\s@]+@usc\.edu\.ph$/i.test(email.trim());
+}
+
+export function isValidAffiliation(value: string): value is Affiliation {
+  return VALID_AFFILIATIONS.has(value);
+}
+
+export function getPasswordRequirements(password: string) {
+  return [
+    { id: "length", label: "At least 8 characters", met: password.length >= 8 },
+    { id: "upper", label: "One uppercase letter", met: /[A-Z]/.test(password) },
+    { id: "lower", label: "One lowercase letter", met: /[a-z]/.test(password) },
+    { id: "number", label: "One number", met: /[0-9]/.test(password) },
+    {
+      id: "special",
+      label: "One special character",
+      met: /[^A-Za-z0-9]/.test(password),
+    },
+  ] as const;
+}
+
+export function isStrongPassword(password: string): boolean {
+  return getPasswordRequirements(password).every((rule) => rule.met);
 }
 
 export function validateLoginInput(
@@ -34,18 +67,13 @@ export function validateRegistrationInput(
   if (!isUscEmail(input.email)) {
     errors.email = "Use your @usc.edu.ph email address.";
   }
-  if (input.affiliation === "student" && !input.usc_id.trim()) {
-    errors.usc_id = "USC ID is required for students.";
-  } else if (input.usc_id.trim() && !/^\d+$/.test(input.usc_id)) {
-    errors.usc_id = "Enter a valid numeric USC ID.";
-  }
-  if (!input.affiliation) {
+  if (!isValidAffiliation(input.affiliation)) {
     errors.affiliation = "Select your USC affiliation.";
   }
   const pw = input.password;
   if (pw.length < 8) {
     errors.password = "Use at least 8 characters.";
-  } else if (!/[A-Z]/.test(pw) || !/[a-z]/.test(pw) || !/[0-9]/.test(pw) || !/[^A-Za-z0-9]/.test(pw)) {
+  } else if (!isStrongPassword(pw)) {
     errors.password = "Password must meet all strength requirements.";
   }
   if (input.confirm_password !== input.password) {

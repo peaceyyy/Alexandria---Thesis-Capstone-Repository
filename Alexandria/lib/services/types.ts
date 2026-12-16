@@ -332,7 +332,6 @@ export type RegisterPayload = {
   email: string;
   password: string;
   profile_name: string;
-  usc_id?: number;
   affiliation: Affiliation;
 };
 export type ThesisAuthorInput = Omit<ThesisAuthor, "id" | "sort_order"> & {

@@ -1,12 +1,15 @@
 import type {
   CurrentUser,
   RegisterPayload,
+  RegisterResult,
+  ResendVerificationResult,
   ServiceResult,
 } from "./auth-contract";
 import {
   clearSessionAction,
   loginAction,
   registerAction,
+  resendVerificationAction,
 } from "./actions";
 
 export type AuthGateway = {
@@ -14,11 +17,15 @@ export type AuthGateway = {
   clearSession(): Promise<ServiceResult<null>>;
   registerMember(
     payload: RegisterPayload,
-  ): Promise<ServiceResult<{ id: string }>>;
+  ): Promise<ServiceResult<RegisterResult>>;
+  resendVerification(
+    email: string,
+  ): Promise<ServiceResult<ResendVerificationResult>>;
 };
 
 export const authGateway: AuthGateway = {
   login: loginAction,
   clearSession: clearSessionAction,
   registerMember: registerAction,
+  resendVerification: resendVerificationAction,
 };

@@ -32,7 +32,7 @@ export const mockAuthGateway: AuthGateway = {
         id: "mock-user",
         email,
         profile_name: "Alexandria Member",
-        usc_id: 12345678,
+        usc_id: null,
         role,
         affiliation: "student",
         created_at: "2026-06-01T00:00:00.000Z",
@@ -41,8 +41,23 @@ export const mockAuthGateway: AuthGateway = {
     };
   },
 
-  async registerMember() {
+  async registerMember(payload) {
     await wait();
-    return { data: { id: "mock-user" }, error: null };
+    return {
+      data: {
+        id: "mock-user",
+        email: payload.email.trim().toLowerCase(),
+        requiresEmailVerification: true,
+      },
+      error: null,
+    };
+  },
+
+  async resendVerification(email) {
+    await wait();
+    return {
+      data: { email: email.trim().toLowerCase() },
+      error: null,
+    };
   },
 };
