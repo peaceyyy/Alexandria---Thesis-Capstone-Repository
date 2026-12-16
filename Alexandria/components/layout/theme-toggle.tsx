@@ -3,6 +3,7 @@
 import { Moon, Sun } from "lucide-react";
 import { useEffect } from "react";
 import { useLocalStorageValue } from "@/components/layout/use-local-storage-value";
+import { ActionTooltip } from "@/components/ui/tooltip";
 
 type Theme = "dark" | "light";
 
@@ -28,23 +29,26 @@ export function ThemeToggle({
     setStoredTheme(next);
   }
 
-  return (
+  const label = `Switch to ${theme === "dark" ? "light" : "dark"} mode`;
+
+  const button = (
     <button
       type="button"
       onClick={toggleTheme}
-      aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}
+      aria-label={label}
+      aria-pressed={theme === "light"}
       className={
         presentation === "tile"
-          ? `inline-flex min-h-[52px] w-full flex-col items-center justify-center gap-1 rounded-[10px] border border-[var(--color-separator-mid)] bg-[var(--color-text)]/5 px-1 text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-text)]/10 hover:text-[var(--color-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-brand-bright)]/30 ${className ?? ""}`
+          ? `inline-flex min-h-[52px] w-full cursor-pointer flex-col items-center justify-center gap-1 rounded-[10px] border border-[var(--color-border-interactive)] bg-[var(--color-text)]/5 px-1 text-[var(--color-text-muted)] transition-colors duration-150 ease-out motion-reduce:transition-none hover:bg-[var(--color-text)]/10 hover:text-[var(--color-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-brand-bright)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--color-bg)] ${className ?? ""}`
           : presentation === "strip"
-          ? `inline-flex items-center justify-center rounded-lg border border-[var(--color-separator-mid)] bg-transparent text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-text)]/5 hover:text-[var(--color-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-brand-bright)]/30 ${className ?? "h-9 w-full"}`
-          : `inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--color-separator-mid)] bg-[var(--color-text)]/5 text-[var(--color-text)] transition-colors hover:bg-[var(--color-text)]/10 ${className ?? ""}`
+          ? `inline-flex cursor-pointer items-center justify-center rounded-lg border border-[var(--color-border-interactive)] bg-transparent text-[var(--color-text-muted)] transition-colors duration-150 ease-out motion-reduce:transition-none hover:bg-[var(--color-text)]/5 hover:text-[var(--color-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-brand-bright)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--color-bg)] ${className ?? "h-9 w-full"}`
+          : `inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border border-[var(--color-border-interactive)] bg-[var(--color-surface)]/70 text-[var(--color-text)] transition-[border-color,color,background-color] duration-150 ease-out motion-reduce:transition-none hover:border-[var(--color-brand-bright)] hover:bg-[var(--color-surface)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-brand-bright)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--color-bg)] ${className ?? ""}`
       }
     >
       {theme === "dark" ? (
-        <Sun aria-hidden size={16} className="text-amber-400" />
+        <Sun aria-hidden size={17} className="text-[var(--color-pronunciation)]" />
       ) : (
-        <Moon aria-hidden size={16} className="text-slate-500" />
+        <Moon aria-hidden size={17} className="text-[var(--color-text)]" />
       )}
       {presentation === "tile" ? (
         <span className="theme-toggle-tile-label text-[10px] font-semibold leading-none">
@@ -52,5 +56,15 @@ export function ThemeToggle({
         </span>
       ) : null}
     </button>
+  );
+
+  if (presentation === "tile") {
+    return button;
+  }
+
+  return (
+    <ActionTooltip label={label} side={presentation === "strip" ? "top" : "bottom"}>
+      {button}
+    </ActionTooltip>
   );
 }
