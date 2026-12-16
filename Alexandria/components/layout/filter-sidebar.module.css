@@ -277,9 +277,9 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-  border: 1px solid color-mix(in oklch, var(--color-brand) 28%, var(--color-separator-mid));
+  border: 1px solid var(--color-border-interactive);
   border-radius: 8px;
-  background: color-mix(in oklch, var(--color-brand) 8%, transparent);
+  background: var(--color-surface);
   color: var(--color-text);
   font-size: 0.8125rem;
   font-weight: 650;
@@ -288,22 +288,12 @@
 }
 
 .ctaButton:hover {
-  border-color: color-mix(in oklch, var(--color-brand) 42%, var(--color-separator-mid));
-  background: color-mix(in oklch, var(--color-brand) 12%, transparent);
+  border-color: var(--color-brand-bright);
+  background: color-mix(in oklch, var(--color-text) 4%, var(--color-surface));
   color: var(--color-text);
 }
 
-.ctaButton svg { color: var(--color-brand); }
-
-:global(:root[data-theme="light"]) .ctaButton {
-  border-color: color-mix(in oklch, var(--color-brand) 38%, var(--color-separator-mid));
-  background: color-mix(in oklch, var(--color-brand) 12%, transparent);
-}
-
-:global(:root[data-theme="light"]) .ctaButton:hover {
-  border-color: color-mix(in oklch, var(--color-brand) 56%, var(--color-separator-mid));
-  background: color-mix(in oklch, var(--color-brand) 18%, transparent);
-}
+.ctaButton svg { color: var(--color-brand-text); }
 
 .ctaButton:focus-visible,
 .ctaButtonIcon:focus-visible {

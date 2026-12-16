@@ -18,7 +18,7 @@ const faqItems = [
   {
     question: "Can I download the full thesis?",
     answer:
-      "Yes, authenticated users can preview and download the full PDF for accepted theses. Anonymous visitors are restricted to browsing metadata and abstracts.",
+      "Yes, guests and signed-in users can preview and download full PDFs for completed, published theses. Signing in with a @usc.edu.ph account also unlocks approved works in progress and thesis submissions.",
   },
   {
     question: "How are related theses found?",

@@ -25,6 +25,7 @@ import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { AlexandriaBrandLockup } from "@/components/ui/alexandria-brand-lockup";
 import { AuthInterceptModal } from "@/app/(auth)/_components/auth-intercept-modal";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { ActionTooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import styles from "./filter-sidebar.module.css";
 import { useLocalStorageValue } from "@/components/layout/use-local-storage-value";
@@ -201,31 +202,33 @@ function SidebarContent({
 
       <div className={styles.bottomBlock}>
         <div className={styles.utilityRow}>
-          <button
-            type="button"
-            className={styles.utilityTile}
-            aria-label="Alexandria maintainers"
-            title="Maintainers"
-            onClick={() => {
-              setMaintainersOpen(true);
-              onNavigate?.();
-            }}
-          >
-            <Users size={15} aria-hidden />
-          </button>
+          <ActionTooltip label="Alexandria maintainers" side="top">
+            <button
+              type="button"
+              className={styles.utilityTile}
+              aria-label="Alexandria maintainers"
+              onClick={() => {
+                setMaintainersOpen(true);
+                onNavigate?.();
+              }}
+            >
+              <Users size={15} aria-hidden />
+            </button>
+          </ActionTooltip>
 
-          <button
-            type="button"
-            className={styles.utilityTile}
-            aria-label="Frequently asked questions"
-            title="FAQ"
-            onClick={() => {
-              setFaqOpen(true);
-              onNavigate?.();
-            }}
-          >
-            <HelpCircle size={15} aria-hidden />
-          </button>
+          <ActionTooltip label="Frequently asked questions" side="top">
+            <button
+              type="button"
+              className={styles.utilityTile}
+              aria-label="Frequently asked questions"
+              onClick={() => {
+                setFaqOpen(true);
+                onNavigate?.();
+              }}
+            >
+              <HelpCircle size={15} aria-hidden />
+            </button>
+          </ActionTooltip>
 
           <ThemeToggle presentation="strip" className={styles.utilityTile} />
         </div>
@@ -238,16 +241,20 @@ function SidebarContent({
                 <span className={styles.accountName}>{accountName}</span>
               </Link>
               <form action={logoutAction} className={styles.logoutForm}>
-                <button type="submit" className={styles.logoutBtn} aria-label="Log out" title="Log out">
-                  <LogOut size={14} aria-hidden />
-                </button>
+                <ActionTooltip label="Log out" side="top">
+                  <button type="submit" className={styles.logoutBtn} aria-label="Log out">
+                    <LogOut size={14} aria-hidden />
+                  </button>
+                </ActionTooltip>
               </form>
             </div>
           ) : (
-            <Link href="/login" draggable={false} className={cn(styles.accountPill, styles.accountLink, display.className)} aria-label="Sign in" title="Sign in" onClick={onNavigate}>
-              <span className={styles.roleMarker} aria-hidden>{display.abbreviation}</span>
-              <span className={styles.accountName}>{accountName}</span>
-            </Link>
+            <ActionTooltip label="Log in or create a @usc.edu.ph account" side="top">
+              <Link href="/login" draggable={false} className={cn(styles.accountPill, styles.accountLink, display.className)} aria-label="Guest — sign in to Alexandria" onClick={onNavigate}>
+                <span className={styles.roleMarker} aria-hidden>{display.abbreviation}</span>
+                <span className={styles.accountName}>Guest · Sign in</span>
+              </Link>
+            </ActionTooltip>
           )}
         </footer>
       </div>

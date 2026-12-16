@@ -14,16 +14,19 @@ export function SubmissionBanner() {
   const router = useRouter();
   const pathname = usePathname();
   const kind =
-    params.get("published") === "1"
-      ? "published"
-      : params.get("resubmitted") === "1"
-        ? "resubmitted"
-        : params.get("submitted") === "1"
-          ? "submitted"
-          : null;
+    params.get("verified") === "1"
+      ? "verified"
+      : params.get("published") === "1"
+        ? "published"
+        : params.get("resubmitted") === "1"
+          ? "resubmitted"
+          : params.get("submitted") === "1"
+            ? "submitted"
+            : null;
 
   const dismiss = useCallback(() => {
     const nextParams = new URLSearchParams(params.toString());
+    nextParams.delete("verified");
     nextParams.delete("submitted");
     nextParams.delete("resubmitted");
     nextParams.delete("published");
@@ -42,7 +45,7 @@ function SubmissionToast({
   kind,
   onDismiss,
 }: {
-  kind: "submitted" | "resubmitted" | "published";
+  kind: "verified" | "submitted" | "resubmitted" | "published";
   onDismiss: () => void;
 }) {
   const [isExiting, setIsExiting] = useState(false);
@@ -60,6 +63,7 @@ function SubmissionToast({
 
   const isResubmitted = kind === "resubmitted";
   const isPublished = kind === "published";
+  const isVerified = kind === "verified";
 
   return (
     <div
@@ -74,15 +78,15 @@ function SubmissionToast({
         role="status"
         aria-live="polite"
         className={cn(
-          "pointer-events-auto flex items-center gap-3 overflow-hidden border border-[var(--color-success)]/25 bg-[var(--color-surface-alt)] py-2.5 pl-3 pr-4 text-sm shadow-2xl shadow-[var(--color-success)]/10 transition-all",
+          "pointer-events-auto flex items-center gap-3 overflow-hidden border border-[var(--color-success)]/25 bg-[var(--color-surface-alt)] py-2.5 pl-3 pr-4 text-sm shadow-2xl shadow-[var(--color-success)]/10 transition-[opacity,transform] motion-reduce:transition-none",
           isResubmitted ? "w-full max-w-sm rounded-md" : "rounded-full",
           isExiting
-            ? "animate-out fade-out duration-300 fill-mode-forwards"
-            : "animate-in fade-in zoom-in-95 duration-500 ease-out",
+            ? "motion-safe:animate-out motion-safe:fade-out motion-safe:duration-300 motion-safe:fill-mode-forwards"
+            : "motion-safe:animate-in motion-safe:fade-in motion-safe:zoom-in-95 motion-safe:duration-500 motion-safe:ease-out",
           isResubmitted &&
-            (isExiting ? "slide-out-to-right-4" : "slide-in-from-right-4"),
+            (isExiting ? "motion-safe:slide-out-to-right-4" : "motion-safe:slide-in-from-right-4"),
           !isResubmitted &&
-            (isExiting ? "slide-out-to-top-4" : "slide-in-from-top-4"),
+            (isExiting ? "motion-safe:slide-out-to-top-4" : "motion-safe:slide-in-from-top-4"),
         )}
       >
         {/* Icon wrapper */}
@@ -97,18 +101,22 @@ function SubmissionToast({
         {/* Messaging */}
         <p className="text-[var(--color-text)] opacity-90">
           <span className="font-semibold text-[var(--color-text)]">
-            {isPublished
-              ? "Thesis published!"
-              : isResubmitted
-                ? "Submitted for review."
-                : "Thesis submitted!"}
+            {isVerified
+              ? "Email verified!"
+              : isPublished
+                ? "Thesis published!"
+                : isResubmitted
+                  ? "Submitted for review."
+                  : "Thesis submitted!"}
           </span>{" "}
           <span className="text-[var(--color-text-muted)] opacity-80">
-            {isPublished
-              ? "This staff record is now visible in the repository."
-              : isResubmitted
-                ? "Editing is locked until it is flagged again."
-                : "Pending moderator review."}
+            {isVerified
+              ? "Your @usc.edu.ph account is active. Welcome to Alexandria."
+              : isPublished
+                ? "This staff record is now visible in the repository."
+                : isResubmitted
+                  ? "Editing is locked until it is flagged again."
+                  : "Pending moderator review."}
           </span>
         </p>
 
@@ -119,8 +127,8 @@ function SubmissionToast({
         <button
           type="button"
           onClick={() => setIsExiting(true)}
-          aria-label="Dismiss"
-          className="flex h-6 w-6 items-center justify-center rounded-full text-[var(--color-text-muted)] opacity-80 transition-colors hover:bg-[var(--color-text)]/10 hover:text-[var(--color-text)]"
+          aria-label="Dismiss notification"
+          className="flex h-9 w-9 items-center justify-center rounded-full text-[var(--color-text-muted)] transition-colors duration-150 ease-out motion-reduce:transition-none hover:bg-[var(--color-text)]/10 hover:text-[var(--color-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-brand-bright)]"
         >
           <X size={14} aria-hidden />
         </button>
