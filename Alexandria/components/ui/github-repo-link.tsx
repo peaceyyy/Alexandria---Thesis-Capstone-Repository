@@ -5,7 +5,7 @@ import { ActionTooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
 const ALEXANDRIA_GITHUB_URL =
-  "https://github.com/peaceyyy/Alexandria---DCISM-Thesis-Repository";
+  "https://github.com/peaceyyy/Alexandria---Thesis-Capstone-Repository";
 
 /**
  * Accessible external repository link with explicit new-tab announcement and
