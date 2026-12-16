@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createAdminClient } from "../supabase/admin";
 import { createClient } from "../supabase/server";
 import { requireRole } from "./_guards";
 import {
@@ -9,6 +10,12 @@ import {
   updateUserRole,
 } from "./user-service";
 
+vi.mock("server-only", () => ({}));
+
+vi.mock("../supabase/admin", () => ({
+  createAdminClient: vi.fn(),
+}));
+
 vi.mock("../supabase/server", () => ({
   createClient: vi.fn(),
 }));
@@ -18,6 +25,7 @@ vi.mock("./_guards", () => ({
 }));
 
 const rpc = vi.fn();
+const updateUserById = vi.fn();
 
 function userQuery(response: {
   data: unknown[];
@@ -52,6 +60,14 @@ function userQuery(response: {
 describe("user-service", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    updateUserById.mockResolvedValue({ error: null });
+    vi.mocked(createAdminClient).mockReturnValue({
+      auth: {
+        admin: {
+          updateUserById,
+        },
+      },
+    } as never);
     vi.mocked(requireRole).mockResolvedValue({
       id: "admin-id",
       email: "admin@usc.edu.ph",
@@ -156,7 +172,42 @@ describe("user-service", () => {
     });
   });
 
-  it("uses guarded RPCs for role and account-state mutations", async () => {
+  it("omits usc_id from admin list queries and sets usc_id to null", async () => {
+    const query = userQuery({
+      data: [
+        {
+          id: "student-id",
+          email: "student@usc.edu.ph",
+          profile_name: "Student",
+          role: "member",
+          affiliation: "student",
+          created_at: "2026-01-01T00:00:00.000Z",
+          deactivated_at: null,
+          deactivation_reason: null,
+          deactivated_by_user_id: null,
+        },
+      ],
+      count: 1,
+      error: null,
+    });
+    vi.mocked(createClient).mockResolvedValue({
+      from: vi.fn(() => query),
+    } as never);
+
+    const result = await getUsers({});
+
+    expect(query.select).toHaveBeenCalledWith(
+      "id, email, profile_name, role, affiliation, created_at, deactivated_at, deactivation_reason, deactivated_by_user_id",
+      { count: "exact" },
+    );
+    expect(result.error).toBeNull();
+    if (result.error) {
+      throw new Error(result.error.message);
+    }
+    expect(result.data[0]?.usc_id).toBeNull();
+  });
+
+  it("uses guarded RPCs and syncs Supabase Auth bans for role and account-state mutations", async () => {
     rpc.mockResolvedValue({ error: null });
     vi.mocked(createClient).mockResolvedValue({ rpc } as never);
 
@@ -175,6 +226,46 @@ describe("user-service", () => {
     expect(rpc).toHaveBeenNthCalledWith(3, "admin_reactivate_user", {
       target_user_id: "member-id",
     });
+    expect(updateUserById).toHaveBeenNthCalledWith(1, "member-id", {
+      ban_duration: "876000h",
+    });
+    expect(updateUserById).toHaveBeenNthCalledWith(2, "member-id", {
+      ban_duration: "none",
+    });
+  });
+
+  it("keeps deactivation fail-closed if Supabase Auth ban synchronization fails", async () => {
+    const consoleErrorSpy = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
+    rpc.mockResolvedValue({ error: null });
+    updateUserById.mockResolvedValue({
+      error: { message: "Auth service temporarily unavailable" },
+    });
+    vi.mocked(createClient).mockResolvedValue({ rpc } as never);
+
+    const result = await deactivateUser("member-id", "Policy violation");
+
+    expect(result).toEqual({ data: null, error: null });
+    expect(consoleErrorSpy).toHaveBeenCalled();
+    consoleErrorSpy.mockRestore();
+  });
+
+  it("returns an error when reactivation succeeds in DB but lifting Supabase Auth ban fails", async () => {
+    const consoleErrorSpy = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
+    rpc.mockResolvedValue({ error: null });
+    updateUserById.mockResolvedValue({
+      error: { message: "Auth unban timeout" },
+    });
+    vi.mocked(createClient).mockResolvedValue({ rpc } as never);
+
+    const result = await reactivateUser("member-id");
+
+    expect(result.error?.code).toBe("SUPABASE_ERROR");
+    expect(consoleErrorSpy).toHaveBeenCalled();
+    consoleErrorSpy.mockRestore();
   });
 
   it("returns safe Supabase RPC messages for blocked role changes", async () => {
@@ -204,5 +295,6 @@ describe("user-service", () => {
 
     expect(result.error?.code).toBe("FORBIDDEN");
     expect(rpc).not.toHaveBeenCalled();
+    expect(updateUserById).not.toHaveBeenCalled();
   });
 });

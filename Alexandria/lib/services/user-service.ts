@@ -1,5 +1,6 @@
 "use server";
 
+import { createAdminClient } from "../supabase/admin";
 import { createClient } from "../supabase/server";
 import { requireRole } from "./_guards";
 import {
@@ -15,6 +16,23 @@ import type {
   UserRole,
   UserRoleCounts,
 } from "./types";
+
+const SUPABASE_BAN_DURATION = "876000h";
+
+/** Synchronizes Supabase Auth ban state after a deactivation/reactivation RPC. */
+async function syncAuthBan(userId: string, banned: boolean): Promise<string | null> {
+  try {
+    const admin = createAdminClient();
+    const { error } = await admin.auth.admin.updateUserById(userId, {
+      ban_duration: banned ? SUPABASE_BAN_DURATION : "none",
+    });
+    return error ? error.message : null;
+  } catch (error) {
+    return error instanceof Error
+      ? error.message
+      : "Failed to synchronize Supabase Auth ban status.";
+  }
+}
 
 const DEFAULT_PAGE_SIZE = 20;
 const MAX_PAGE_SIZE = 100;
@@ -109,7 +127,7 @@ export async function getUsers(
     let query = supabase
       .from("users")
       .select(
-        "id, email, profile_name, usc_id, role, affiliation, created_at, deactivated_at, deactivation_reason, deactivated_by_user_id",
+        "id, email, profile_name, role, affiliation, created_at, deactivated_at, deactivation_reason, deactivated_by_user_id",
         { count: "exact" },
       )
       .order("created_at", { ascending: false })
@@ -137,7 +155,15 @@ export async function getUsers(
       );
     }
 
-    return ok((data ?? []) as UserAdminRow[], {
+    // Omit usc_id from admin list selects to limit student ID exposure while preserving UserAdminRow shape.
+    const sanitizedRows: UserAdminRow[] = (
+      (data ?? []) as Omit<UserAdminRow, "usc_id">[]
+    ).map((row) => ({
+      ...row,
+      usc_id: null,
+    }));
+
+    return ok(sanitizedRows, {
       total_count: count ?? 0,
       page,
       limit,
@@ -257,6 +283,15 @@ export async function deactivateUser(
       );
     }
 
+    const authBanError = await syncAuthBan(userId, true);
+    if (authBanError) {
+      // Keep deactivated_at committed (fail closed); resolveCurrentUser and RLS already block access.
+      console.error(
+        "[user-service] Failed to apply Supabase Auth ban after deactivation:",
+        { userId, error: authBanError },
+      );
+    }
+
     return ok(null);
   } catch (error) {
     return err(
@@ -278,6 +313,20 @@ export async function reactivateUser(
     if (error) {
       return err(
         mutationError(error, "The account could not be reactivated."),
+      );
+    }
+
+    const authUnbanError = await syncAuthBan(userId, false);
+    if (authUnbanError) {
+      console.error(
+        "[user-service] Failed to lift Supabase Auth ban after reactivation:",
+        { userId, error: authUnbanError },
+      );
+      return err(
+        makeError(
+          "SUPABASE_ERROR",
+          "The account profile was reactivated, but sign-in remains blocked in Supabase Auth. Clear the Auth ban or retry.",
+        ),
       );
     }
 
