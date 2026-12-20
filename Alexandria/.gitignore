@@ -4,6 +4,7 @@ out/
 *.tsbuildinfo
 .env*
 !.env.example
+next-env.d.ts
 
 # e2e
 playwright.config.ts
