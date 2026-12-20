@@ -9,6 +9,7 @@ import { THESIS_PDF_MIME_TYPE, validateThesisPdf } from "../upload/file-validati
 import { getCurrentCalendarDate, isValidCalendarDate, isValidHttpUrl } from "../upload/submission-validation";
 import { requireSession } from "./_guards";
 import { err, makeError, normalizeServiceError, ok } from "./result";
+import { getSchoolTableIdentifier } from "./school-postgres-config";
 import { getSchoolWritePool, isSchoolThesisUploadEnabled } from "./school-thesis-upload-config";
 import {
   removePromotedSchoolPdf,
@@ -71,8 +72,8 @@ async function findSubmissionByRequestId(
       t.id,
       t.review_status,
       tf.storage_key
-    FROM alexandria_scratch.theses AS t
-    LEFT JOIN alexandria_scratch.thesis_files AS tf
+    FROM ${sql(getSchoolTableIdentifier("theses"))} AS t
+    LEFT JOIN ${sql(getSchoolTableIdentifier("thesis_files"))} AS tf
       ON tf.thesis_id = t.id
       AND tf.is_primary = true
     WHERE t.submitted_by_user_id = ${userId}
@@ -83,7 +84,7 @@ async function findSubmissionByRequestId(
 }
 
 /**
- * Submit a staging school thesis record and optional/required PDF in one consistent transaction.
+ * Submit a school thesis record and optional/required PDF in one consistent transaction.
  * Uses only the scoped DCISM write pool and DCISM_THESIS_PDF_DIR (never Supabase DB/Storage).
  */
 export async function submitSchoolThesis(
@@ -285,7 +286,7 @@ export async function submitSchoolThesis(
       const thesisId = await sql.begin(async (tx) => {
         const txSql = tx as unknown as ReturnType<typeof postgres>;
         const [insertedThesis] = await txSql<{ id: number | string }[]>`
-          INSERT INTO alexandria_scratch.theses (
+          INSERT INTO ${txSql(getSchoolTableIdentifier("theses"))} (
             title,
             abstract,
             department,
@@ -340,7 +341,7 @@ export async function submitSchoolThesis(
 
         for (const author of normalizedAuthors) {
           await txSql`
-            INSERT INTO alexandria_scratch.thesis_authors (
+            INSERT INTO ${txSql(getSchoolTableIdentifier("thesis_authors"))} (
               thesis_id, user_id, display_name, contribution_role, sort_order
             )
             VALUES (
@@ -355,14 +356,14 @@ export async function submitSchoolThesis(
 
         for (const tag of normalizedTags) {
           await txSql`
-            INSERT INTO alexandria_scratch.thesis_tags (thesis_id, tag)
+            INSERT INTO ${txSql(getSchoolTableIdentifier("thesis_tags"))} (thesis_id, tag)
             VALUES (${newThesisId}, ${tag})
           `;
         }
 
         if (promotedPdf) {
           await txSql`
-            INSERT INTO alexandria_scratch.thesis_files (
+            INSERT INTO ${txSql(getSchoolTableIdentifier("thesis_files"))} (
               thesis_id, storage_key, content_type, byte_size, checksum_sha256, is_primary
             )
             VALUES (
@@ -377,7 +378,7 @@ export async function submitSchoolThesis(
         }
 
         await txSql`
-          INSERT INTO alexandria_scratch.thesis_audits (
+          INSERT INTO ${txSql(getSchoolTableIdentifier("thesis_audits"))} (
             thesis_id, changed_by_user_id, event, change_description, change_details
           )
           VALUES (
@@ -451,7 +452,7 @@ export async function submitSchoolThesis(
 }
 
 /**
- * List the active user's own school-backed submissions for the minimal staging submissions view.
+ * List the active user's own school-backed submissions for the submissions view.
  */
 export async function listOwnSchoolSubmissions(): Promise<ServiceResult<SchoolSubmissionListItem[]>> {
   try {
@@ -481,7 +482,7 @@ export async function listOwnSchoolSubmissions(): Promise<ServiceResult<SchoolSu
         COALESCE(
           (
             SELECT jsonb_agg(ta.display_name ORDER BY ta.sort_order NULLS LAST, ta.id)
-            FROM alexandria_scratch.thesis_authors AS ta
+            FROM ${sql(getSchoolTableIdentifier("thesis_authors"))} AS ta
             WHERE ta.thesis_id = t.id
               AND ta.contribution_role = 'author'
           ),
@@ -494,7 +495,7 @@ export async function listOwnSchoolSubmissions(): Promise<ServiceResult<SchoolSu
         t.year,
         EXISTS (
           SELECT 1
-          FROM alexandria_scratch.thesis_files AS tf
+          FROM ${sql(getSchoolTableIdentifier("thesis_files"))} AS tf
           WHERE tf.thesis_id = t.id
             AND tf.is_primary = true
             AND tf.content_type = 'application/pdf'
@@ -502,14 +503,14 @@ export async function listOwnSchoolSubmissions(): Promise<ServiceResult<SchoolSu
         CASE
           WHEN t.review_status = 'flagged' THEN (
             SELECT count(*)::integer
-            FROM alexandria_scratch.thesis_review_comments AS c
+            FROM ${sql(getSchoolTableIdentifier("thesis_review_comments"))} AS c
             WHERE c.thesis_id = t.id
               AND c.member_revised_at IS NULL
           )
           ELSE 0
         END AS flagged_comment_count,
         t.created_at::text AS created_at
-      FROM alexandria_scratch.theses AS t
+      FROM ${sql(getSchoolTableIdentifier("theses"))} AS t
       WHERE t.submitted_by_user_id = ${user.id}
       ORDER BY t.created_at DESC, t.id DESC
     `;

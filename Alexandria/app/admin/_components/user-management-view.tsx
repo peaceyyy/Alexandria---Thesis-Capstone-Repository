@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  MailWarning,
   Shield,
   ShieldCheck,
   ShieldMinus,
@@ -16,6 +17,10 @@ import {
   deactivateUserAction,
   reactivateUserAction,
 } from "@/app/admin/actions";
+import {
+  DEACTIVATION_NOTICE_CATEGORIES,
+  type DeactivationNoticeCategory,
+} from "@/lib/auth/deactivation-reasons";
 import type {
   PaginationMeta,
   UserAdminRow,
@@ -35,6 +40,7 @@ type UserManagementViewProps = {
   role: UserRole;
   roleCounts: UserRoleCounts;
   viewerName: string;
+  emailDeliveryEnabled?: boolean;
 };
 
 const ROLE_TABS: Array<{ role: UserRole; label: string }> = [
@@ -53,6 +59,7 @@ export function UserManagementView({
   role,
   roleCounts,
   viewerName,
+  emailDeliveryEnabled = false,
 }: UserManagementViewProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
@@ -64,6 +71,10 @@ export function UserManagementView({
     useState<UserAdminRow | null>(null);
   const [roleChangeTarget, setRoleChangeTarget] =
     useState<UserAdminRow | null>(null);
+  const [userCategory, setUserCategory] = useState<
+    DeactivationNoticeCategory | ""
+  >("");
+  const [userNotice, setUserNotice] = useState("");
   const [reason, setReason] = useState("");
 
   const isMemberList = role === "member";
@@ -142,25 +153,38 @@ export function UserManagementView({
 
   function handleDeactivateSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!deactivationTarget) {
+    if (!deactivationTarget || !userCategory) {
       return;
     }
 
     setFeedback(null);
     startTransition(async () => {
-      const result = await deactivateUserAction(
-        deactivationTarget.id,
-        reason,
-      );
+      const result = await deactivateUserAction(deactivationTarget.id, reason, {
+        userCategory,
+        userNotice: userNotice.trim() || undefined,
+      });
       if (result.error) {
         setFeedback({ tone: "error", message: result.error.message });
         return;
       }
 
       const profileName = deactivationTarget.profile_name;
+      const deliveryStatus = result.data.noticeDeliveryStatus;
       setDeactivationTarget(null);
+      setUserCategory("");
+      setUserNotice("");
       setReason("");
-      refreshAfterMutation(`${profileName} was deactivated.`);
+
+      const deliverySuffix =
+        deliveryStatus === "sent"
+          ? " Email notice sent."
+          : deliveryStatus === "not_configured"
+            ? " Email notice was not sent (SMTP/domain delivery is not configured yet)."
+            : deliveryStatus === "failed"
+              ? " Email notice failed to send."
+              : "";
+
+      refreshAfterMutation(`${profileName} was deactivated.${deliverySuffix}`);
     });
   }
 
@@ -233,6 +257,8 @@ export function UserManagementView({
             disabled={isPending}
             onClick={() => {
               setFeedback(null);
+              setUserCategory("");
+              setUserNotice("");
               setReason("");
               setDeactivationTarget(row);
             }}
@@ -347,7 +373,7 @@ export function UserManagementView({
         >
           <form
             onSubmit={handleDeactivateSubmit}
-            className="w-full max-w-md rounded-xl border border-[var(--color-separator)] bg-[var(--color-surface)] p-6 shadow-2xl"
+            className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-xl border border-[var(--color-separator)] bg-[var(--color-surface)] p-6 shadow-2xl"
           >
             <h2
               id="deactivate-title"
@@ -360,22 +386,82 @@ export function UserManagementView({
               denied authenticated access until an administrator reactivates
               the account.
             </p>
+            {!emailDeliveryEnabled ? (
+              <div className="mt-4 flex items-start gap-2.5 rounded-[7px] border border-[var(--color-chip-yellow-bd)] bg-[var(--color-chip-yellow-bg)] px-3.5 py-2.5 text-xs leading-relaxed text-[var(--color-chip-yellow-text)]">
+                <MailWarning size={16} aria-hidden className="mt-0.5 shrink-0" />
+                <p>
+                  Email notifications are not configured yet (DCISM domain /
+                  SMTP pending). The user-facing fields below are wired and
+                  ready, but no email will be sent automatically yet.
+                </p>
+              </div>
+            ) : null}
+            <label
+              htmlFor="deactivation-category"
+              className="mt-5 block text-sm font-semibold text-[var(--color-text)]"
+            >
+              Reason shared with user
+            </label>
+            <p className="mt-0.5 text-xs text-[var(--color-text-muted)]">
+              Used in the deactivation email notice once email delivery is
+              enabled. Never shown on the public login screen.
+            </p>
+            <select
+              id="deactivation-category"
+              required
+              value={userCategory}
+              onChange={(event) =>
+                setUserCategory(
+                  event.target.value as DeactivationNoticeCategory | "",
+                )
+              }
+              className="mt-2 h-11 w-full rounded-[7px] border border-[var(--color-border-interactive)] bg-[var(--color-surface)] px-3 text-sm text-[var(--color-text)] outline-none focus:border-[var(--color-brand-bright)]"
+            >
+              <option value="">Select a user-facing reason</option>
+              {DEACTIVATION_NOTICE_CATEGORIES.map((category) => (
+                <option key={category.id} value={category.id}>
+                  {category.label}
+                </option>
+              ))}
+            </select>
+            <label
+              htmlFor="deactivation-user-notice"
+              className="mt-4 block text-sm font-semibold text-[var(--color-text)]"
+            >
+              Note for user{" "}
+              <span className="font-normal text-[var(--color-text-muted)]">
+                (optional)
+              </span>
+            </label>
+            <textarea
+              id="deactivation-user-notice"
+              maxLength={300}
+              value={userNotice}
+              onChange={(event) => setUserNotice(event.target.value)}
+              placeholder="Optional guidance on next steps or how to request reactivation..."
+              className="mt-1.5 min-h-20 w-full rounded-[7px] border border-[var(--color-border-interactive)] bg-[var(--color-surface)] p-3 text-sm text-[var(--color-text)] placeholder:text-[var(--color-placeholder)] outline-none focus:border-[var(--color-brand-bright)]"
+            />
             <label
               htmlFor="deactivation-reason"
-              className="mt-5 block text-sm font-semibold text-[var(--color-text-muted)]"
+              className="mt-4 block text-sm font-semibold text-[var(--color-text)]"
             >
-              Reason
+              Internal audit reason
             </label>
+            <p className="mt-0.5 text-xs text-[var(--color-text-muted)]">
+              Saved to the internal admin audit log only. Not shared with the
+              user.
+            </p>
             <textarea
               id="deactivation-reason"
               required
               maxLength={300}
               value={reason}
               onChange={(event) => setReason(event.target.value)}
-              className="mt-2 min-h-24 w-full rounded-[7px] border border-[var(--color-separator)] bg-[var(--color-surface)] p-3 text-sm text-[var(--color-text)] outline-none focus:border-[var(--color-brand-bright)]"
+              placeholder="Internal details for administrator auditing..."
+              className="mt-1.5 min-h-24 w-full rounded-[7px] border border-[var(--color-border-interactive)] bg-[var(--color-surface)] p-3 text-sm text-[var(--color-text)] placeholder:text-[var(--color-placeholder)] outline-none focus:border-[var(--color-brand-bright)]"
             />
             {feedback?.tone === "error" ? (
-              <p role="alert" className="mt-3 text-sm text-[var(--color-danger)]">
+              <p role="alert" className="mt-3 text-sm text-[var(--color-danger-text)]">
                 {feedback.message}
               </p>
             ) : null}
@@ -384,14 +470,14 @@ export function UserManagementView({
                 type="button"
                 disabled={isPending}
                 onClick={() => setDeactivationTarget(null)}
-                className="rounded-[7px] border border-[var(--color-separator)] px-4 py-2 text-sm font-semibold text-[var(--color-text)] hover:bg-[var(--color-text)]/5 transition"
+                className="min-h-11 rounded-[7px] border border-[var(--color-border-interactive)] px-4 py-2 text-sm font-semibold text-[var(--color-text)] hover:bg-[var(--color-text)]/5 transition"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                disabled={isPending || !reason.trim()}
-                className="rounded-[7px] bg-[var(--color-danger)] px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
+                disabled={isPending || !userCategory || !reason.trim()}
+                className="min-h-11 rounded-[7px] bg-[var(--color-danger)] px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {isPending ? "Deactivating..." : "Deactivate"}
               </button>

@@ -38,6 +38,45 @@ vi.mock("../supabase/admin", () => ({
   })),
 }));
 
+const IDENTIFIER_MARKER = Symbol("identifier");
+type IdentifierToken = { [IDENTIFIER_MARKER]: string };
+
+function isIdentifierToken(value: unknown): value is IdentifierToken {
+  return typeof value === "object" && value !== null && IDENTIFIER_MARKER in value;
+}
+
+function isTemplateStringsArray(value: unknown): value is TemplateStringsArray {
+  return Array.isArray(value) && "raw" in value;
+}
+
+function makeIdentifier(name: string): IdentifierToken {
+  return { [IDENTIFIER_MARKER]: name };
+}
+
+function reconstructSql(strings: TemplateStringsArray, values: unknown[]): string {
+  let out = strings[0] ?? "";
+  for (let i = 0; i < values.length; i += 1) {
+    const value = values[i];
+    out += isIdentifierToken(value) ? value[IDENTIFIER_MARKER] : "?";
+    out += strings[i + 1] ?? "";
+  }
+  return out;
+}
+
+function createSqlMock(
+  handler: (queryText: string, values: unknown[]) => Promise<unknown> = async () => [],
+) {
+  return vi.fn((firstArg: unknown, ...values: unknown[]) => {
+    if (typeof firstArg === "string") {
+      return makeIdentifier(firstArg);
+    }
+    if (!isTemplateStringsArray(firstArg)) {
+      return firstArg;
+    }
+    return handler(reconstructSql(firstArg, values), values);
+  });
+}
+
 function makeUser(overrides: Partial<CurrentUser> = {}): CurrentUser {
   return {
     id: "11111111-1111-4111-8111-111111111111",
@@ -83,6 +122,7 @@ describe("school-review-service", () => {
     vi.clearAllMocks();
     tempRoot = await mkdtemp(path.join(os.tmpdir(), "alexandria-school-review-"));
     vi.stubEnv("DCISM_THESIS_PDF_DIR", tempRoot);
+    vi.stubEnv("DCISM_POSTGRES_SCHEMA", "alexandria_scratch");
     vi.mocked(isSchoolThesisUploadEnabled).mockResolvedValue(true);
   });
 
@@ -110,9 +150,9 @@ describe("school-review-service", () => {
       makeUser({ id: moderatorId, role: "moderator" }),
     );
 
-    const sqlMock = Object.assign(vi.fn(), {
+    const sqlMock = Object.assign(createSqlMock(), {
       begin: vi.fn(async (callback: (tx: unknown) => Promise<unknown>) => {
-        const txFn = vi.fn().mockResolvedValueOnce([
+        const txFn = createSqlMock(async () => [
           { id: 7, review_status: "for_review", submitted_by_user_id: moderatorId },
         ]);
         return callback(txFn);
@@ -144,10 +184,10 @@ describe("school-review-service", () => {
     vi.mocked(requireRole).mockResolvedValue(moderator);
 
     const txCalls: unknown[] = [];
-    const sqlMock = Object.assign(vi.fn(), {
+    const sqlMock = Object.assign(createSqlMock(), {
       begin: vi.fn(async (callback: (tx: unknown) => Promise<unknown>) => {
-        const txFn = vi.fn(async (...args: unknown[]) => {
-          txCalls.push(args);
+        const txFn = createSqlMock(async (queryText, values) => {
+          txCalls.push([queryText, ...values]);
           if (txCalls.length === 1) {
             return [{
               id: 7,
@@ -212,10 +252,10 @@ describe("school-review-service", () => {
       makeUser({ id: "admin-1", role: "admin" }),
     );
 
-    const sqlMock = Object.assign(vi.fn(), {
+    const sqlMock = Object.assign(createSqlMock(), {
       begin: vi.fn(async (callback: (tx: unknown) => Promise<unknown>) => {
         let step = 0;
-        const txFn = vi.fn(async () => {
+        const txFn = createSqlMock(async () => {
           step += 1;
           if (step === 1) return [makeDbThesis({ review_status: "for_review" })];
           return [];
@@ -241,10 +281,10 @@ describe("school-review-service", () => {
       makeUser({ id: "admin-1", role: "admin" }),
     );
 
-    const sqlMock = Object.assign(vi.fn(), {
+    const sqlMock = Object.assign(createSqlMock(), {
       begin: vi.fn(async (callback: (tx: unknown) => Promise<unknown>) => {
         let step = 0;
-        const txFn = vi.fn(async () => {
+        const txFn = createSqlMock(async () => {
           step += 1;
           if (step === 1) {
             return [makeDbThesis({ review_status: "for_review", project_progress: "completed" })];
@@ -273,16 +313,18 @@ describe("school-review-service", () => {
       makeUser({ id: adminId, role: "admin" }),
     );
 
-    const auditPayloads: unknown[] = [];
+    const auditPayloads: unknown[][] = [];
     const sqlMock = Object.assign(
-      vi.fn(async () => [makeDbThesis({ review_status: "accepted", submitted_by_user_id: adminId })]),
+      createSqlMock(async () => [
+        makeDbThesis({ review_status: "accepted", submitted_by_user_id: adminId }),
+      ]),
       {
         begin: vi.fn(async (callback: (tx: unknown) => Promise<unknown>) => {
           let step = 0;
-          const txFn = vi.fn(async (...args: unknown[]) => {
+          const txFn = createSqlMock(async (_queryText, values) => {
             step += 1;
             if (step === 1) return [makeDbThesis({ review_status: "for_review", submitted_by_user_id: adminId })];
-            if (step === 4) auditPayloads.push(args);
+            if (step === 4) auditPayloads.push(values);
             return [];
           });
           return callback(txFn);
@@ -295,7 +337,7 @@ describe("school-review-service", () => {
 
     expect(result.error).toBeNull();
     expect(result.data?.reviewStatus).toBe("accepted");
-    const auditDetails = JSON.parse(String((auditPayloads[0] as unknown[])[4]));
+    const auditDetails = JSON.parse(String(auditPayloads[0]![4]));
     expect(auditDetails).toEqual({
       from: "for_review",
       to: "accepted",
@@ -314,7 +356,7 @@ describe("school-review-service", () => {
     await writeFile(path.join(tempRoot, oldKey), "%PDF-1.4\nold\n");
 
     const bundleSqlMock = Object.assign(
-      vi.fn(async () => [
+      createSqlMock(async () => [
         makeDbThesis({
           review_status: "flagged",
           submitted_by_user_id: moderatorOwner.id,
@@ -323,7 +365,7 @@ describe("school-review-service", () => {
       {
         begin: vi.fn(async (callback: (tx: unknown) => Promise<unknown>) => {
           let step = 0;
-          const txFn = vi.fn(async () => {
+          const txFn = createSqlMock(async () => {
             step += 1;
             if (step === 1) {
               return [
@@ -375,7 +417,7 @@ describe("school-review-service", () => {
     const oldKey = "11111111-1111-4111-8111-111111111111.pdf";
     await writeFile(path.join(tempRoot, oldKey), "%PDF-1.4\nold\n");
 
-    const sqlMock = Object.assign(vi.fn(), {
+    const sqlMock = Object.assign(createSqlMock(), {
       begin: vi.fn(async () => {
         throw makeError("FORBIDDEN", "Only flagged submissions can be edited by owners.");
       }),
@@ -401,11 +443,11 @@ describe("school-review-service", () => {
     vi.mocked(requireRole).mockResolvedValue(moderator);
 
     const txCalls: unknown[] = [];
-    const sqlMock = Object.assign(vi.fn(), {
+    const sqlMock = Object.assign(createSqlMock(), {
       begin: vi.fn(async (callback: (tx: unknown) => Promise<unknown>) => {
         let step = 0;
-        const txFn = vi.fn(async (...args: unknown[]) => {
-          txCalls.push(args);
+        const txFn = createSqlMock(async (queryText, values) => {
+          txCalls.push([queryText, ...values]);
           step += 1;
           if (step === 1) return [makeDbThesis({ review_status: "for_review" })];
           if (step === 2) {
@@ -435,10 +477,10 @@ describe("school-review-service", () => {
     });
     vi.mocked(requireRole).mockResolvedValue(moderator);
 
-    const otherAuthorPool = Object.assign(vi.fn(), {
+    const otherAuthorPool = Object.assign(createSqlMock(), {
       begin: vi.fn(async (callback: (tx: unknown) => Promise<unknown>) => {
         let step = 0;
-        const txFn = vi.fn(async () => {
+        const txFn = createSqlMock(async () => {
           step += 1;
           if (step === 1) return [makeDbThesis({ review_status: "for_review" })];
           if (step === 2) {
@@ -454,9 +496,9 @@ describe("school-review-service", () => {
     const otherAuthorResult = await deleteSchoolReviewComment({ thesisId: 7, commentId: 11 });
     expect(otherAuthorResult.error?.code).toBe("FORBIDDEN");
 
-    const ownThesisPool = Object.assign(vi.fn(), {
+    const ownThesisPool = Object.assign(createSqlMock(), {
       begin: vi.fn(async (callback: (tx: unknown) => Promise<unknown>) => {
-        const txFn = vi.fn(async () => [
+        const txFn = createSqlMock(async () => [
           makeDbThesis({ review_status: "for_review", submitted_by_user_id: moderator.id }),
         ]);
         return callback(txFn);
@@ -475,9 +517,9 @@ describe("school-review-service", () => {
     });
     vi.mocked(requireRole).mockResolvedValue(admin);
 
-    const acceptedPool = Object.assign(vi.fn(), {
+    const acceptedPool = Object.assign(createSqlMock(), {
       begin: vi.fn(async (callback: (tx: unknown) => Promise<unknown>) => {
-        const txFn = vi.fn(async () => [makeDbThesis({ review_status: "accepted" })]);
+        const txFn = createSqlMock(async () => [makeDbThesis({ review_status: "accepted" })]);
         return callback(txFn);
       }),
     });
@@ -486,10 +528,10 @@ describe("school-review-service", () => {
     const acceptedResult = await deleteSchoolReviewComment({ thesisId: 7, commentId: 11 });
     expect(acceptedResult.error?.code).toBe("VALIDATION_FAILED");
 
-    const missingPool = Object.assign(vi.fn(), {
+    const missingPool = Object.assign(createSqlMock(), {
       begin: vi.fn(async (callback: (tx: unknown) => Promise<unknown>) => {
         let step = 0;
-        const txFn = vi.fn(async () => {
+        const txFn = createSqlMock(async () => {
           step += 1;
           if (step === 1) return [makeDbThesis({ review_status: "for_review" })];
           return [];
@@ -511,7 +553,7 @@ describe("school-review-service", () => {
     vi.mocked(requireRole).mockResolvedValue(admin);
 
     const sqlMock = Object.assign(
-      vi.fn(async () => [{ id: 11 }]),
+      createSqlMock(async () => [{ id: 11 }]),
       {
         begin: vi.fn(),
       },
@@ -539,8 +581,7 @@ describe("school-review-service", () => {
 
     const txQueries: Array<{ query: string; values: unknown[] }> = [];
     const sqlMock = Object.assign(
-      vi.fn(async (strings: TemplateStringsArray) => {
-        const sqlText = strings.join("?");
+      createSqlMock(async (sqlText) => {
         if (sqlText.includes("FROM alexandria_scratch.theses")) {
           return [makeDbThesis({ study_type: "capstone" })];
         }
@@ -564,8 +605,8 @@ describe("school-review-service", () => {
       {
         begin: vi.fn(async (callback: (tx: unknown) => Promise<unknown>) => {
           let step = 0;
-          const txFn = vi.fn(async (strings: TemplateStringsArray, ...values: unknown[]) => {
-            txQueries.push({ query: strings.join("?"), values });
+          const txFn = createSqlMock(async (queryText, values) => {
+            txQueries.push({ query: queryText, values });
             step += 1;
             if (step === 1) {
               return [makeDbThesis({ review_status: "for_review", study_type: "thesis" })];
@@ -632,8 +673,7 @@ describe("school-review-service", () => {
 
     const txQueries: Array<{ query: string; values: unknown[] }> = [];
     const sqlMock = Object.assign(
-      vi.fn(async (strings: TemplateStringsArray) => {
-        const sqlText = strings.join("?");
+      createSqlMock(async (sqlText) => {
         if (sqlText.includes("FROM alexandria_scratch.theses")) {
           return [makeDbThesis()];
         }
@@ -645,8 +685,8 @@ describe("school-review-service", () => {
       {
         begin: vi.fn(async (callback: (tx: unknown) => Promise<unknown>) => {
           let step = 0;
-          const txFn = vi.fn(async (strings: TemplateStringsArray, ...values: unknown[]) => {
-            txQueries.push({ query: strings.join("?"), values });
+          const txFn = createSqlMock(async (queryText, values) => {
+            txQueries.push({ query: queryText, values });
             step += 1;
             if (step === 1) {
               return [{ id: 7, review_status: "for_review" }];

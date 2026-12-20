@@ -3,6 +3,9 @@ import "server-only";
 import postgres from "postgres";
 import { cache } from "react";
 import {
+  getSchoolPostgresApplicationName,
+} from "./school-postgres-config";
+import {
   getSchoolPostgresTarget,
   isSchoolThesisBrowseEnabled,
 } from "./school-thesis-browse";
@@ -25,6 +28,7 @@ export function getSchoolWritePool() {
   }
 
   const { host, port } = getSchoolPostgresTarget();
+  const applicationName = getSchoolPostgresApplicationName("upload");
   writePool = postgres({
     host,
     port,
@@ -36,7 +40,7 @@ export function getSchoolWritePool() {
     connect_timeout: 5,
     fetch_types: false,
     connection: {
-      application_name: "alexandria-staging-upload",
+      application_name: applicationName,
       options: "-c statement_timeout=10000",
     },
   });

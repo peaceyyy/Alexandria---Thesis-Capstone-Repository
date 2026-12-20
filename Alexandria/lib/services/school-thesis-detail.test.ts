@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getCurrentUser } from "./auth-service";
 import { getSchoolPool } from "./school-thesis-browse";
 import { getSchoolThesisById } from "./school-thesis-detail";
@@ -56,16 +56,28 @@ function makeSchoolRow(overrides: Record<string, unknown> = {}) {
 }
 
 describe("getSchoolThesisById", () => {
-  const sqlMock = vi.fn();
+  let queryHandler: () => Promise<unknown>;
+  const sqlMock = vi.fn((firstArg: unknown) => {
+    if (typeof firstArg === "string") {
+      return { identifier: firstArg };
+    }
+    return queryHandler();
+  });
 
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.stubEnv("DCISM_POSTGRES_SCHEMA", "alexandria_scratch");
+    queryHandler = async () => [];
     vi.mocked(getSchoolPool).mockReturnValue(sqlMock as never);
     vi.mocked(getCurrentUser).mockResolvedValue({ data: null, error: null });
   });
 
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it("allows guests to read accepted completed detail and school file URLs without leaking storage keys", async () => {
-    sqlMock.mockResolvedValue([{ detail: makeSchoolRow() }]);
+    queryHandler = async () => [{ detail: makeSchoolRow() }];
 
     const result = await getSchoolThesisById(1);
 
@@ -89,9 +101,9 @@ describe("getSchoolThesisById", () => {
   });
 
   it("denies guests access to accepted WIP records", async () => {
-    sqlMock.mockResolvedValue([
+    queryHandler = async () => [
       { detail: makeSchoolRow({ id: 2, review_status: "accepted", project_progress: "in_progress" }) },
-    ]);
+    ];
 
     const result = await getSchoolThesisById(2);
 
@@ -103,9 +115,9 @@ describe("getSchoolThesisById", () => {
 
   it("allows active members to read accepted WIP records with school file URLs", async () => {
     vi.mocked(getCurrentUser).mockResolvedValue({ data: makeUser(), error: null });
-    sqlMock.mockResolvedValue([
+    queryHandler = async () => [
       { detail: makeSchoolRow({ id: 2, review_status: "accepted", project_progress: "in_progress" }) },
-    ]);
+    ];
 
     const result = await getSchoolThesisById(2);
 
@@ -123,9 +135,9 @@ describe("getSchoolThesisById", () => {
       data: makeUser({ id: "owner-1" }),
       error: null,
     });
-    sqlMock.mockResolvedValue([
+    queryHandler = async () => [
       { detail: makeSchoolRow({ id: 3, review_status: "for_review", project_progress: "in_progress" }) },
-    ]);
+    ];
 
     const result = await getSchoolThesisById(3);
 
@@ -139,9 +151,9 @@ describe("getSchoolThesisById", () => {
   });
 
   it("denies moderators access to trashed records while allowing admins", async () => {
-    sqlMock.mockResolvedValue([
+    queryHandler = async () => [
       { detail: makeSchoolRow({ id: 5, review_status: "trashed", project_progress: "in_progress" }) },
-    ]);
+    ];
 
     vi.mocked(getCurrentUser).mockResolvedValue({
       data: makeUser({ id: "mod-1", role: "moderator" }),
@@ -163,7 +175,7 @@ describe("getSchoolThesisById", () => {
 
   it("omits file links when a thesis has no primary PDF row", async () => {
     vi.mocked(getCurrentUser).mockResolvedValue({ data: makeUser(), error: null });
-    sqlMock.mockResolvedValue([
+    queryHandler = async () => [
       {
         detail: makeSchoolRow({
           id: 2,
@@ -172,7 +184,7 @@ describe("getSchoolThesisById", () => {
           has_primary_file: false,
         }),
       },
-    ]);
+    ];
 
     const result = await getSchoolThesisById(2);
 
@@ -187,7 +199,9 @@ describe("getSchoolThesisById", () => {
 
   it("returns a generic database error when the query fails", async () => {
     const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-    sqlMock.mockRejectedValue(Object.assign(new Error("password failed"), { code: "28P01" }));
+    queryHandler = async () => {
+      throw Object.assign(new Error("password failed"), { code: "28P01" });
+    };
 
     const result = await getSchoolThesisById(1);
 

@@ -18,6 +18,8 @@ describe("DCISM thesis browse", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     vi.stubEnv("DCISM_POSTGRES_BROWSE_ENABLED", "true");
+    vi.stubEnv("DCISM_POSTGRES_ALLOWED_HOSTS", "alexandria-staging.dcism.org");
+    vi.stubEnv("DCISM_POSTGRES_SCHEMA", "alexandria_scratch");
     vi.mocked(headers).mockResolvedValue(new Headers({
       host: "alexandria-staging.dcism.org",
     }));

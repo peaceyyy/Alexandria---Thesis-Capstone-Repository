@@ -25,7 +25,7 @@ function isReviewAuditEvent(value: string): value is ReviewAuditEventType {
 }
 
 /**
- * Maps raw scratch thesis_audits rows and hydrated actor names into AdminActivityItem DTOs.
+ * Maps raw DCISM Postgres thesis_audits rows and hydrated actor names into AdminActivityItem DTOs.
  */
 export function mapSchoolAuditsToActivityItems(
   rows: SchoolAdminAuditRow[],

@@ -10,6 +10,7 @@ import { THESIS_PDF_MIME_TYPE, validateThesisPdf } from "../upload/file-validati
 import { getCurrentCalendarDate, isValidCalendarDate, isValidHttpUrl } from "../upload/submission-validation";
 import { requireRole, requireSession } from "./_guards";
 import { err, makeError, normalizeServiceError, ok } from "./result";
+import { getSchoolTableIdentifier } from "./school-postgres-config";
 import {
   removePromotedSchoolPdf,
   SchoolPdfError,
@@ -169,7 +170,7 @@ async function loadSchoolReviewBundle(
       submitted_by_user_id,
       created_at::text AS created_at,
       study_type
-    FROM alexandria_scratch.theses
+    FROM ${sql(getSchoolTableIdentifier("theses"))}
     WHERE id = ${thesisId}
     LIMIT 1
   `;
@@ -179,19 +180,19 @@ async function loadSchoolReviewBundle(
   const [authors, tags, files, comments, audits] = await Promise.all([
     sql<SchoolAuthorRow[]>`
       SELECT id, thesis_id, user_id, display_name, contribution_role, sort_order
-      FROM alexandria_scratch.thesis_authors
+      FROM ${sql(getSchoolTableIdentifier("thesis_authors"))}
       WHERE thesis_id = ${thesisId}
       ORDER BY contribution_role ASC, sort_order ASC NULLS LAST, id ASC
     `,
     sql<{ tag: string }[]>`
       SELECT tag
-      FROM alexandria_scratch.thesis_tags
+      FROM ${sql(getSchoolTableIdentifier("thesis_tags"))}
       WHERE thesis_id = ${thesisId}
       ORDER BY tag ASC
     `,
     sql<SchoolPrimaryFileRow[]>`
       SELECT id, storage_key, byte_size
-      FROM alexandria_scratch.thesis_files
+      FROM ${sql(getSchoolTableIdentifier("thesis_files"))}
       WHERE thesis_id = ${thesisId}
         AND is_primary = true
         AND content_type = 'application/pdf'
@@ -208,7 +209,7 @@ async function loadSchoolReviewBundle(
         addressed_by_user_id,
         member_revised_at::text AS member_revised_at,
         created_at::text AS created_at
-      FROM alexandria_scratch.thesis_review_comments
+      FROM ${sql(getSchoolTableIdentifier("thesis_review_comments"))}
       WHERE thesis_id = ${thesisId}
       ORDER BY created_at ASC, id ASC
     `,
@@ -220,7 +221,7 @@ async function loadSchoolReviewBundle(
         event,
         change_description,
         updated_at::text AS updated_at
-      FROM alexandria_scratch.thesis_audits
+      FROM ${sql(getSchoolTableIdentifier("thesis_audits"))}
       WHERE thesis_id = ${thesisId}
       ORDER BY updated_at DESC, id DESC
     `,
@@ -561,7 +562,7 @@ export async function listSchoolReviewSubmissions(
     }[]>`
       WITH matching AS (
         SELECT t.id, t.created_at
-        FROM alexandria_scratch.theses AS t
+        FROM ${sql(getSchoolTableIdentifier("theses"))} AS t
         WHERE ${
           params.reviewStatus
             ? sql`t.review_status = ${params.reviewStatus}`
@@ -573,7 +574,7 @@ export async function listSchoolReviewSubmissions(
           searchScope === "author" || searchScope === "adviser"
             ? sql`AND EXISTS (
                 SELECT 1
-                FROM alexandria_scratch.thesis_authors AS a
+                FROM ${sql(getSchoolTableIdentifier("thesis_authors"))} AS a
                 WHERE a.thesis_id = t.id
                   AND a.contribution_role = ${searchScope}
                   AND a.display_name ~* ${searchPattern}
@@ -598,7 +599,7 @@ export async function listSchoolReviewSubmissions(
                 'authors', COALESCE(
                   (
                     SELECT jsonb_agg(ta.display_name ORDER BY ta.sort_order NULLS LAST, ta.id)
-                    FROM alexandria_scratch.thesis_authors AS ta
+                    FROM ${sql(getSchoolTableIdentifier("thesis_authors"))} AS ta
                     WHERE ta.thesis_id = t.id AND ta.contribution_role = 'author'
                   ),
                   '[]'::jsonb
@@ -612,14 +613,14 @@ export async function listSchoolReviewSubmissions(
                 'abstractPreview', left(t.abstract, 400),
                 'commentCount', (
                   SELECT count(*)::integer
-                  FROM alexandria_scratch.thesis_review_comments AS c
+                  FROM ${sql(getSchoolTableIdentifier("thesis_review_comments"))} AS c
                   WHERE c.thesis_id = t.id
                 )
               )
               ORDER BY t.created_at DESC, t.id DESC
             )
             FROM paged
-            JOIN alexandria_scratch.theses AS t ON t.id = paged.id
+            JOIN ${sql(getSchoolTableIdentifier("theses"))} AS t ON t.id = paged.id
           ),
           '[]'::jsonb
         ) AS items
@@ -695,7 +696,7 @@ export async function addSchoolReviewComment(
         submitted_by_user_id: string | null;
       }[]>`
         SELECT id, review_status, submitted_by_user_id
-        FROM alexandria_scratch.theses
+        FROM ${txSql(getSchoolTableIdentifier("theses"))}
         WHERE id = ${input.thesisId}
         FOR UPDATE
       `;
@@ -719,7 +720,7 @@ export async function addSchoolReviewComment(
       }
 
       const [inserted] = await txSql<SchoolCommentRow[]>`
-        INSERT INTO alexandria_scratch.thesis_review_comments (
+        INSERT INTO ${txSql(getSchoolTableIdentifier("thesis_review_comments"))} (
           thesis_id, field_key, comment, created_by_user_id
         )
         VALUES (
@@ -738,7 +739,7 @@ export async function addSchoolReviewComment(
       `;
 
       await txSql`
-        INSERT INTO alexandria_scratch.thesis_audits (
+        INSERT INTO ${txSql(getSchoolTableIdentifier("thesis_audits"))} (
           thesis_id, changed_by_user_id, event, change_description, change_details
         )
         VALUES (
@@ -795,7 +796,7 @@ export async function deleteSchoolReviewComment(
         submitted_by_user_id: string | null;
       }[]>`
         SELECT id, review_status, submitted_by_user_id
-        FROM alexandria_scratch.theses
+        FROM ${txSql(getSchoolTableIdentifier("theses"))}
         WHERE id = ${input.thesisId}
         FOR UPDATE
       `;
@@ -824,7 +825,7 @@ export async function deleteSchoolReviewComment(
         created_by_user_id: string;
       }[]>`
         SELECT id, thesis_id, created_by_user_id
-        FROM alexandria_scratch.thesis_review_comments
+        FROM ${txSql(getSchoolTableIdentifier("thesis_review_comments"))}
         WHERE id = ${input.commentId}
           AND thesis_id = ${input.thesisId}
       `;
@@ -844,7 +845,7 @@ export async function deleteSchoolReviewComment(
       }
 
       const [removed] = await txSql<{ id: number | string }[]>`
-        DELETE FROM alexandria_scratch.thesis_review_comments
+        DELETE FROM ${txSql(getSchoolTableIdentifier("thesis_review_comments"))}
         WHERE id = ${input.commentId}
           AND thesis_id = ${input.thesisId}
         RETURNING id
@@ -902,7 +903,7 @@ export async function setSchoolReviewStatus(
           submitted_by_user_id,
           created_at::text AS created_at,
           study_type
-        FROM alexandria_scratch.theses
+        FROM ${txSql(getSchoolTableIdentifier("theses"))}
         WHERE id = ${input.thesisId}
         FOR UPDATE
       `;
@@ -926,7 +927,7 @@ export async function setSchoolReviewStatus(
 
         const [primaryFile] = await txSql<{ id: number | string }[]>`
           SELECT id
-          FROM alexandria_scratch.thesis_files
+          FROM ${txSql(getSchoolTableIdentifier("thesis_files"))}
           WHERE thesis_id = ${input.thesisId}
             AND is_primary = true
             AND content_type = 'application/pdf'
@@ -949,7 +950,7 @@ export async function setSchoolReviewStatus(
         }
         const [unrevisedComment] = await txSql<{ id: number | string }[]>`
           SELECT id
-          FROM alexandria_scratch.thesis_review_comments
+          FROM ${txSql(getSchoolTableIdentifier("thesis_review_comments"))}
           WHERE thesis_id = ${input.thesisId}
             AND member_revised_at IS NULL
           LIMIT 1
@@ -970,14 +971,14 @@ export async function setSchoolReviewStatus(
       }
 
       await txSql`
-        UPDATE alexandria_scratch.theses
+        UPDATE ${txSql(getSchoolTableIdentifier("theses"))}
         SET review_status = ${input.nextStatus},
             updated_at = now()
         WHERE id = ${input.thesisId}
       `;
 
       await txSql`
-        INSERT INTO alexandria_scratch.thesis_audits (
+        INSERT INTO ${txSql(getSchoolTableIdentifier("thesis_audits"))} (
           thesis_id, changed_by_user_id, event, change_description, change_details
         )
         VALUES (
@@ -1020,7 +1021,7 @@ export async function finalizeSchoolReviewAcceptance(
     const sql = getSchoolWritePool();
     const [unrevisedComment] = await sql<{ id: number | string }[]>`
       SELECT id
-      FROM alexandria_scratch.thesis_review_comments
+      FROM ${sql(getSchoolTableIdentifier("thesis_review_comments"))}
       WHERE thesis_id = ${thesisId}
         AND member_revised_at IS NULL
       LIMIT 1
@@ -1084,7 +1085,7 @@ export async function adminUpdateSchoolSubmissionMetadata(
           submitted_by_user_id,
           created_at::text AS created_at,
           study_type
-        FROM alexandria_scratch.theses
+        FROM ${txSql(getSchoolTableIdentifier("theses"))}
         WHERE id = ${input.thesisId}
         FOR UPDATE
       `;
@@ -1098,7 +1099,7 @@ export async function adminUpdateSchoolSubmissionMetadata(
 
       const [primaryFile] = await txSql<{ id: number | string }[]>`
         SELECT id
-        FROM alexandria_scratch.thesis_files
+        FROM ${txSql(getSchoolTableIdentifier("thesis_files"))}
         WHERE thesis_id = ${input.thesisId}
           AND is_primary = true
           AND content_type = 'application/pdf'
@@ -1119,7 +1120,7 @@ export async function adminUpdateSchoolSubmissionMetadata(
       const existingAuthors = next.normalizedAuthors
         ? await txSql<{ display_name: string; contribution_role: "author" | "adviser" }[]>`
             SELECT display_name, contribution_role
-            FROM alexandria_scratch.thesis_authors
+            FROM ${txSql(getSchoolTableIdentifier("thesis_authors"))}
             WHERE thesis_id = ${input.thesisId}
             ORDER BY contribution_role ASC, sort_order ASC, id ASC
           `
@@ -1127,7 +1128,7 @@ export async function adminUpdateSchoolSubmissionMetadata(
       const existingTags = next.normalizedTags
         ? await txSql<{ tag: string }[]>`
             SELECT tag
-            FROM alexandria_scratch.thesis_tags
+            FROM ${txSql(getSchoolTableIdentifier("thesis_tags"))}
             WHERE thesis_id = ${input.thesisId}
             ORDER BY tag ASC
           `
@@ -1181,7 +1182,7 @@ export async function adminUpdateSchoolSubmissionMetadata(
       );
 
       await txSql`
-        UPDATE alexandria_scratch.theses
+        UPDATE ${txSql(getSchoolTableIdentifier("theses"))}
         SET
           title = ${next.title},
           abstract = ${next.abstract},
@@ -1202,10 +1203,10 @@ export async function adminUpdateSchoolSubmissionMetadata(
       `;
 
       if (next.normalizedAuthors) {
-        await txSql`DELETE FROM alexandria_scratch.thesis_authors WHERE thesis_id = ${input.thesisId}`;
+        await txSql`DELETE FROM ${txSql(getSchoolTableIdentifier("thesis_authors"))} WHERE thesis_id = ${input.thesisId}`;
         for (const author of next.normalizedAuthors) {
           await txSql`
-            INSERT INTO alexandria_scratch.thesis_authors (
+            INSERT INTO ${txSql(getSchoolTableIdentifier("thesis_authors"))} (
               thesis_id, user_id, display_name, contribution_role, sort_order
             )
             VALUES (
@@ -1220,10 +1221,10 @@ export async function adminUpdateSchoolSubmissionMetadata(
       }
 
       if (next.normalizedTags) {
-        await txSql`DELETE FROM alexandria_scratch.thesis_tags WHERE thesis_id = ${input.thesisId}`;
+        await txSql`DELETE FROM ${txSql(getSchoolTableIdentifier("thesis_tags"))} WHERE thesis_id = ${input.thesisId}`;
         for (const tag of next.normalizedTags) {
           await txSql`
-            INSERT INTO alexandria_scratch.thesis_tags (thesis_id, tag)
+            INSERT INTO ${txSql(getSchoolTableIdentifier("thesis_tags"))} (thesis_id, tag)
             VALUES (${input.thesisId}, ${tag})
           `;
         }
@@ -1231,7 +1232,7 @@ export async function adminUpdateSchoolSubmissionMetadata(
 
       if (editedFieldKeys.length > 0) {
         await txSql`
-          UPDATE alexandria_scratch.thesis_review_comments
+          UPDATE ${txSql(getSchoolTableIdentifier("thesis_review_comments"))}
           SET
             member_revised_at = now(),
             addressed_at = COALESCE(addressed_at, now()),
@@ -1244,7 +1245,7 @@ export async function adminUpdateSchoolSubmissionMetadata(
         const adminEditComment = `Admin metadata correction: ${correctionReason}`;
         for (const fieldKey of editedFieldKeys) {
           await txSql`
-            INSERT INTO alexandria_scratch.thesis_review_comments (
+            INSERT INTO ${txSql(getSchoolTableIdentifier("thesis_review_comments"))} (
               thesis_id,
               field_key,
               comment,
@@ -1267,7 +1268,7 @@ export async function adminUpdateSchoolSubmissionMetadata(
       }
 
       await txSql`
-        INSERT INTO alexandria_scratch.thesis_audits (
+        INSERT INTO ${txSql(getSchoolTableIdentifier("thesis_audits"))} (
           thesis_id, changed_by_user_id, event, change_description, change_details
         )
         VALUES (
@@ -1335,7 +1336,7 @@ export async function adminReplaceSchoolSubmissionPdf(
         const txSql = tx as unknown as ReturnType<typeof postgres>;
         const [thesis] = await txSql<{ id: number | string; review_status: ReviewStatus }[]>`
           SELECT id, review_status
-          FROM alexandria_scratch.theses
+          FROM ${txSql(getSchoolTableIdentifier("theses"))}
           WHERE id = ${input.thesisId}
           FOR UPDATE
         `;
@@ -1349,7 +1350,7 @@ export async function adminReplaceSchoolSubmissionPdf(
 
         const [existingPrimary] = await txSql<{ id: number | string; storage_key: string }[]>`
           SELECT id, storage_key
-          FROM alexandria_scratch.thesis_files
+          FROM ${txSql(getSchoolTableIdentifier("thesis_files"))}
           WHERE thesis_id = ${input.thesisId}
             AND is_primary = true
             AND content_type = 'application/pdf'
@@ -1359,7 +1360,7 @@ export async function adminReplaceSchoolSubmissionPdf(
         if (existingPrimary) {
           replacedOldStorageKey = existingPrimary.storage_key;
           await txSql`
-            UPDATE alexandria_scratch.thesis_files
+            UPDATE ${txSql(getSchoolTableIdentifier("thesis_files"))}
             SET is_primary = false
             WHERE thesis_id = ${input.thesisId}
               AND is_primary = true
@@ -1367,7 +1368,7 @@ export async function adminReplaceSchoolSubmissionPdf(
         }
 
         await txSql`
-          INSERT INTO alexandria_scratch.thesis_files (
+          INSERT INTO ${txSql(getSchoolTableIdentifier("thesis_files"))} (
             thesis_id, storage_key, content_type, byte_size, checksum_sha256, is_primary
           )
           VALUES (
@@ -1381,13 +1382,13 @@ export async function adminReplaceSchoolSubmissionPdf(
         `;
 
         await txSql`
-          UPDATE alexandria_scratch.theses
+          UPDATE ${txSql(getSchoolTableIdentifier("theses"))}
           SET updated_at = now()
           WHERE id = ${input.thesisId}
         `;
 
         await txSql`
-          UPDATE alexandria_scratch.thesis_review_comments
+          UPDATE ${txSql(getSchoolTableIdentifier("thesis_review_comments"))}
           SET
             member_revised_at = now(),
             addressed_at = COALESCE(addressed_at, now()),
@@ -1404,7 +1405,7 @@ export async function adminReplaceSchoolSubmissionPdf(
             : "Admin PDF replacement: Attached primary PDF.";
 
         await txSql`
-          INSERT INTO alexandria_scratch.thesis_review_comments (
+          INSERT INTO ${txSql(getSchoolTableIdentifier("thesis_review_comments"))} (
             thesis_id,
             field_key,
             comment,
@@ -1425,7 +1426,7 @@ export async function adminReplaceSchoolSubmissionPdf(
         `;
 
         await txSql`
-          INSERT INTO alexandria_scratch.thesis_audits (
+          INSERT INTO ${txSql(getSchoolTableIdentifier("thesis_audits"))} (
             thesis_id, changed_by_user_id, event, change_description, change_details
           )
           VALUES (
@@ -1560,7 +1561,7 @@ export async function saveFlaggedSchoolSubmissionCorrection(input: {
             submitted_by_user_id,
             created_at::text AS created_at,
             study_type
-          FROM alexandria_scratch.theses
+          FROM ${txSql(getSchoolTableIdentifier("theses"))}
           WHERE id = ${input.thesisId}
           FOR UPDATE
         `;
@@ -1577,7 +1578,7 @@ export async function saveFlaggedSchoolSubmissionCorrection(input: {
 
         const [existingPrimary] = await txSql<{ id: number | string; storage_key: string }[]>`
           SELECT id, storage_key
-          FROM alexandria_scratch.thesis_files
+          FROM ${txSql(getSchoolTableIdentifier("thesis_files"))}
           WHERE thesis_id = ${input.thesisId}
             AND is_primary = true
             AND content_type = 'application/pdf'
@@ -1596,7 +1597,7 @@ export async function saveFlaggedSchoolSubmissionCorrection(input: {
 
         const next = validated.data;
         await txSql`
-          UPDATE alexandria_scratch.theses
+          UPDATE ${txSql(getSchoolTableIdentifier("theses"))}
           SET
             title = ${next.title},
             abstract = ${next.abstract},
@@ -1617,10 +1618,10 @@ export async function saveFlaggedSchoolSubmissionCorrection(input: {
         `;
 
         if (next.normalizedAuthors) {
-          await txSql`DELETE FROM alexandria_scratch.thesis_authors WHERE thesis_id = ${input.thesisId}`;
+          await txSql`DELETE FROM ${txSql(getSchoolTableIdentifier("thesis_authors"))} WHERE thesis_id = ${input.thesisId}`;
           for (const author of next.normalizedAuthors) {
             await txSql`
-              INSERT INTO alexandria_scratch.thesis_authors (
+              INSERT INTO ${txSql(getSchoolTableIdentifier("thesis_authors"))} (
                 thesis_id, user_id, display_name, contribution_role, sort_order
               )
               VALUES (
@@ -1635,10 +1636,10 @@ export async function saveFlaggedSchoolSubmissionCorrection(input: {
         }
 
         if (next.normalizedTags) {
-          await txSql`DELETE FROM alexandria_scratch.thesis_tags WHERE thesis_id = ${input.thesisId}`;
+          await txSql`DELETE FROM ${txSql(getSchoolTableIdentifier("thesis_tags"))} WHERE thesis_id = ${input.thesisId}`;
           for (const tag of next.normalizedTags) {
             await txSql`
-              INSERT INTO alexandria_scratch.thesis_tags (thesis_id, tag)
+              INSERT INTO ${txSql(getSchoolTableIdentifier("thesis_tags"))} (thesis_id, tag)
               VALUES (${input.thesisId}, ${tag})
             `;
           }
@@ -1648,14 +1649,14 @@ export async function saveFlaggedSchoolSubmissionCorrection(input: {
           if (existingPrimary) {
             replacedOldStorageKey = existingPrimary.storage_key;
             await txSql`
-              UPDATE alexandria_scratch.thesis_files
+              UPDATE ${txSql(getSchoolTableIdentifier("thesis_files"))}
               SET is_primary = false
               WHERE thesis_id = ${input.thesisId}
                 AND is_primary = true
             `;
           }
           await txSql`
-            INSERT INTO alexandria_scratch.thesis_files (
+            INSERT INTO ${txSql(getSchoolTableIdentifier("thesis_files"))} (
               thesis_id, storage_key, content_type, byte_size, checksum_sha256, is_primary
             )
             VALUES (
@@ -1672,7 +1673,7 @@ export async function saveFlaggedSchoolSubmissionCorrection(input: {
         const revisedKeys = getRevisedFieldKeys(input.values, Boolean(promotedPdf));
         if (revisedKeys.length > 0) {
           await txSql`
-            UPDATE alexandria_scratch.thesis_review_comments
+            UPDATE ${txSql(getSchoolTableIdentifier("thesis_review_comments"))}
             SET
               member_revised_at = now(),
               addressed_at = COALESCE(addressed_at, now()),
@@ -1684,7 +1685,7 @@ export async function saveFlaggedSchoolSubmissionCorrection(input: {
         }
 
         await txSql`
-          INSERT INTO alexandria_scratch.thesis_audits (
+          INSERT INTO ${txSql(getSchoolTableIdentifier("thesis_audits"))} (
             thesis_id, changed_by_user_id, event, change_description, change_details
           )
           VALUES (
@@ -1771,7 +1772,7 @@ export async function resubmitFlaggedSchoolSubmission(
           submitted_by_user_id,
           created_at::text AS created_at,
           study_type
-        FROM alexandria_scratch.theses
+        FROM ${txSql(getSchoolTableIdentifier("theses"))}
         WHERE id = ${thesisId}
         FOR UPDATE
       `;
@@ -1788,7 +1789,7 @@ export async function resubmitFlaggedSchoolSubmission(
 
       const [primaryFile] = await txSql<{ id: number | string }[]>`
         SELECT id
-        FROM alexandria_scratch.thesis_files
+        FROM ${txSql(getSchoolTableIdentifier("thesis_files"))}
         WHERE thesis_id = ${thesisId}
           AND is_primary = true
           AND content_type = 'application/pdf'
@@ -1806,14 +1807,14 @@ export async function resubmitFlaggedSchoolSubmission(
       }
 
       await txSql`
-        UPDATE alexandria_scratch.theses
+        UPDATE ${txSql(getSchoolTableIdentifier("theses"))}
         SET review_status = 'for_review',
             updated_at = now()
         WHERE id = ${thesisId}
       `;
 
       await txSql`
-        INSERT INTO alexandria_scratch.thesis_audits (
+        INSERT INTO ${txSql(getSchoolTableIdentifier("thesis_audits"))} (
           thesis_id, changed_by_user_id, event, change_description
         )
         VALUES (

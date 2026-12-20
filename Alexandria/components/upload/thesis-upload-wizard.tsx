@@ -33,7 +33,7 @@ type ThesisUploadWizardProps = {
   mode?: "supabase" | "school";
 };
 
-/** Shared 7-step submission wizard supporting both Supabase and DCISM staging school uploads. */
+/** Shared 7-step submission wizard supporting both Supabase and DCISM school uploads. */
 export function ThesisUploadWizard({ mode = "supabase" }: ThesisUploadWizardProps) {
   const router = useRouter();
   const isSchoolMode = mode === "school";
@@ -299,7 +299,7 @@ export function ThesisUploadWizard({ mode = "supabase" }: ThesisUploadWizardProp
 
         {isSchoolMode && (
           <div className="border-b border-[var(--color-separator)] bg-[var(--color-surface-alt)] px-4 py-2 text-center text-xs font-medium text-[var(--color-text-muted)]">
-            School Staging Submission — saves directly to DCISM PostgreSQL and private staging storage.
+            School Submission — saves directly to DCISM PostgreSQL and private PDF storage.
           </div>
         )}
 

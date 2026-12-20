@@ -6,7 +6,12 @@ import {
   reactivateUser,
   updateUserRole,
 } from "@/lib/services/user-service";
-import type { ServiceResult, UserRole } from "@/lib/services/types";
+import type {
+  DeactivateUserOptions,
+  DeactivateUserResult,
+  ServiceResult,
+  UserRole,
+} from "@/lib/services/types";
 
 const ADMIN_PATHS = [
   "/admin/dashboard",
@@ -33,8 +38,9 @@ export async function changeUserRoleAction(
 export async function deactivateUserAction(
   userId: string,
   reason: string,
-): Promise<ServiceResult<null>> {
-  const result = await deactivateUser(userId, reason);
+  options?: DeactivateUserOptions,
+): Promise<ServiceResult<DeactivateUserResult>> {
+  const result = await deactivateUser(userId, reason, options);
 
   if (!result.error) {
     revalidateAdminPaths();

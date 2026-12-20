@@ -65,7 +65,7 @@ export default async function SchoolSubmissionsPage() {
                   My Submissions
                 </h1>
                 <p className="mt-1 text-sm text-[var(--color-text-muted)]">
-                  Records submitted directly to DCISM PostgreSQL and private staging PDF storage.
+                  Records submitted directly to DCISM PostgreSQL and private PDF storage.
                 </p>
               </div>
               <Link
@@ -91,7 +91,7 @@ export default async function SchoolSubmissionsPage() {
                   No school submissions yet
                 </h2>
                 <p className="mt-1 max-w-sm text-sm text-[var(--color-text-muted)]">
-                  Submit a work-in-progress or completed thesis to store its record and PDF in DCISM staging.
+                  Submit a work-in-progress or completed thesis to store its record and PDF in the DCISM repository.
                 </p>
               </div>
             ) : (

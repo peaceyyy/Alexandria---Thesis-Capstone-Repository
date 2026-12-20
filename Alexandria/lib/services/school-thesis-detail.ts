@@ -4,6 +4,7 @@ import { getThesisAccess } from "../auth/thesis-access";
 import type { ProjectProgress } from "../domain/progress-policy";
 import { getCurrentUser } from "./auth-service";
 import { err, makeError, ok } from "./result";
+import { getSchoolTableIdentifier } from "./school-postgres-config";
 import { getSchoolPool } from "./school-thesis-browse";
 import type {
   ReviewStatus,
@@ -98,7 +99,7 @@ export async function getSchoolThesisById(
             t.submitted_by_user_id,
             EXISTS (
               SELECT 1
-              FROM alexandria_scratch.thesis_files AS tf
+              FROM ${sql(getSchoolTableIdentifier("thesis_files"))} AS tf
               WHERE tf.thesis_id = t.id
                 AND tf.is_primary = true
                 AND tf.content_type = 'application/pdf'
@@ -114,15 +115,15 @@ export async function getSchoolThesisById(
                 )
                 ORDER BY a.sort_order NULLS LAST, a.id
               )
-              FROM alexandria_scratch.thesis_authors AS a
+              FROM ${sql(getSchoolTableIdentifier("thesis_authors"))} AS a
               WHERE a.thesis_id = t.id
             ) AS thesis_authors,
             (
               SELECT jsonb_agg(jsonb_build_object('tag', tag.tag) ORDER BY tag.id)
-              FROM alexandria_scratch.thesis_tags AS tag
+              FROM ${sql(getSchoolTableIdentifier("thesis_tags"))} AS tag
               WHERE tag.thesis_id = t.id
             ) AS thesis_tags
-          FROM alexandria_scratch.theses AS t
+          FROM ${sql(getSchoolTableIdentifier("theses"))} AS t
           WHERE t.id = ${id}
         ) AS row_data
       ) AS detail
@@ -179,7 +180,7 @@ export async function getSchoolThesisById(
 
     return ok(detail);
   } catch (error) {
-    console.error("[school-thesis-detail] Scratch query failed", {
+    console.error("[school-thesis-detail] DCISM Postgres query failed", {
       thesisId: id,
       code: sanitizeDbErrorCode(error),
     });
@@ -219,8 +220,8 @@ export async function getSchoolThesisFileTarget(
         tf.storage_key,
         tf.content_type,
         tf.byte_size
-      FROM alexandria_scratch.theses AS t
-      LEFT JOIN alexandria_scratch.thesis_files AS tf
+      FROM ${sql(getSchoolTableIdentifier("theses"))} AS t
+      LEFT JOIN ${sql(getSchoolTableIdentifier("thesis_files"))} AS tf
         ON tf.thesis_id = t.id
         AND tf.is_primary = true
       WHERE t.id = ${id}
@@ -260,7 +261,7 @@ export async function getSchoolThesisFileTarget(
       file,
     });
   } catch (error) {
-    console.error("[school-thesis-file] Scratch query failed", {
+    console.error("[school-thesis-file] DCISM Postgres query failed", {
       thesisId: id,
       code: sanitizeDbErrorCode(error),
     });

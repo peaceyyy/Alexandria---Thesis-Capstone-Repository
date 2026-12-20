@@ -156,7 +156,7 @@ export async function getTheses(
       } catch (error) {
         const code = error instanceof Error && "code" in error && typeof error.code === "string"
           && /^[A-Z0-9_]{1,32}$/.test(error.code) ? error.code : undefined;
-        console.error("[school-thesis-browse] Scratch query failed", { code });
+        console.error("[school-thesis-browse] DCISM Postgres query failed", { code });
         return err(makeError("DATABASE_ERROR", "Research results could not be loaded."));
       }
     } else {

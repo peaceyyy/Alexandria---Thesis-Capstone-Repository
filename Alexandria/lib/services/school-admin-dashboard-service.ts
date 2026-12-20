@@ -6,6 +6,7 @@ import {
   mapSchoolAuditsToActivityItems,
   type SchoolAdminAuditRow,
 } from "./school-admin-audit-helpers";
+import { getSchoolTableIdentifier } from "./school-postgres-config";
 import { getSchoolWritePool, isSchoolThesisUploadEnabled } from "./school-thesis-upload-config";
 import { loadSupabaseUserNames } from "./school-user-names";
 import type {
@@ -40,12 +41,12 @@ export async function getSchoolAdminDashboardSnapshot(): Promise<
       SELECT
         (
           SELECT count(*)::text
-          FROM alexandria_scratch.theses
+          FROM ${sql(getSchoolTableIdentifier("theses"))}
           WHERE review_status <> 'trashed'
         ) AS total_research,
         (
           SELECT count(*)::text
-          FROM alexandria_scratch.theses
+          FROM ${sql(getSchoolTableIdentifier("theses"))}
           WHERE review_status = 'for_review'
         ) AS pending_docs,
         COALESCE(
@@ -59,7 +60,7 @@ export async function getSchoolAdminDashboardSnapshot(): Promise<
             )
             FROM (
               SELECT department, count(*)::integer AS research_count
-              FROM alexandria_scratch.theses
+              FROM ${sql(getSchoolTableIdentifier("theses"))}
               WHERE review_status <> 'trashed'
               GROUP BY department
             ) AS dept
@@ -90,8 +91,8 @@ export async function getSchoolAdminDashboardSnapshot(): Promise<
                 a.change_description,
                 a.updated_at,
                 to_char(a.updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS occurred_at
-              FROM alexandria_scratch.thesis_audits AS a
-              JOIN alexandria_scratch.theses AS t ON t.id = a.thesis_id
+              FROM ${sql(getSchoolTableIdentifier("thesis_audits"))} AS a
+              JOIN ${sql(getSchoolTableIdentifier("theses"))} AS t ON t.id = a.thesis_id
               ${includeTrashed ? sql`` : sql`WHERE t.review_status <> 'trashed'`}
               ORDER BY a.updated_at DESC, a.id DESC
               LIMIT 5

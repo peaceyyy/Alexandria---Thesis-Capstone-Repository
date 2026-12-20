@@ -117,10 +117,16 @@ describe("user-service hardening (Option B)", () => {
     rpc.mockResolvedValue({ error: null });
     vi.mocked(createClient).mockResolvedValue({ rpc } as never);
 
-    const deactivateResult = await deactivateUser("member-id", "Graduated");
+    const deactivateResult = await deactivateUser("member-id", "Graduated", {
+      userCategory: "affiliation_ended",
+      userNotice: "Reach out if you are still enrolled.",
+    });
     const reactivateResult = await reactivateUser("member-id");
 
-    expect(deactivateResult).toEqual({ data: null, error: null });
+    expect(deactivateResult).toEqual({
+      data: { noticeDeliveryStatus: "not_configured" },
+      error: null,
+    });
     expect(reactivateResult).toEqual({ data: null, error: null });
     expect(rpc).toHaveBeenNthCalledWith(1, "admin_deactivate_user", {
       target_user_id: "member-id",
@@ -149,7 +155,10 @@ describe("user-service hardening (Option B)", () => {
 
     const result = await deactivateUser("member-id", "Policy violation");
 
-    expect(result).toEqual({ data: null, error: null });
+    expect(result).toEqual({
+      data: { noticeDeliveryStatus: "skipped" },
+      error: null,
+    });
     expect(consoleErrorSpy).toHaveBeenCalled();
     consoleErrorSpy.mockRestore();
   });

@@ -6,13 +6,15 @@ import { cache } from "react";
 import type { ProjectProgress } from "../domain/progress-policy";
 import {
   formatResolvedBackendLog,
+  getSchoolPostgresAllowedHosts,
+  getSchoolPostgresApplicationName,
   getSchoolPostgresTarget,
+  getSchoolTableIdentifier,
 } from "./school-postgres-config";
 import type { ThesisBrowseFilters, ThesisCardQueryRow } from "./types";
 
 export { getSchoolPostgresTarget };
 
-const STAGING_HOST = "alexandria-staging.dcism.org";
 const LOCALHOST_DEV_HOST_PATTERN = /^((localhost|127\.0\.0\.1|\[::1\])(:\d+)?)$/;
 const loggedBackendModes = new Set<string>();
 
@@ -34,12 +36,14 @@ export const isSchoolThesisBrowseEnabled = cache(async () => {
     return false;
   }
 
+  const allowedHosts = getSchoolPostgresAllowedHosts();
+
   const host = (await headers()).get("host")?.toLowerCase() ?? null;
   if (!host) {
     logResolvedBackendModeOnce(false, null);
     return false;
   }
-  if (host === STAGING_HOST || host === `${STAGING_HOST}:443`) {
+  if (allowedHosts.some((allowed) => host === allowed || host === `${allowed}:443`)) {
     logResolvedBackendModeOnce(true, host);
     return true;
   }
@@ -70,6 +74,7 @@ export function getSchoolPool() {
   }
 
   const { host, port } = getSchoolPostgresTarget();
+  const applicationName = getSchoolPostgresApplicationName("browse");
   pool = postgres({
     host,
     port,
@@ -81,7 +86,7 @@ export function getSchoolPool() {
     connect_timeout: 5,
     fetch_types: false,
     connection: {
-      application_name: "alexandria-staging-browse",
+      application_name: applicationName,
       options: "-c default_transaction_read_only=on -c statement_timeout=5000",
     },
   });
@@ -102,7 +107,7 @@ export async function querySchoolTheses(
   const [result] = await sql<{ total_count: string; items: ThesisCardQueryRow[] }[]>`
     WITH matching AS (
       SELECT t.id, t.year
-      FROM alexandria_scratch.theses AS t
+      FROM ${sql(getSchoolTableIdentifier("theses"))} AS t
       WHERE t.review_status = 'accepted'
         AND t.project_progress IN ${sql(progress)}
         ${searchPattern ? sql`
@@ -110,11 +115,11 @@ export async function querySchoolTheses(
             t.title ~* ${searchPattern}
             OR t.abstract ~* ${searchPattern}
             OR EXISTS (
-              SELECT 1 FROM alexandria_scratch.thesis_authors AS a
+              SELECT 1 FROM ${sql(getSchoolTableIdentifier("thesis_authors"))} AS a
               WHERE a.thesis_id = t.id AND a.display_name ~* ${searchPattern}
             )
             OR EXISTS (
-              SELECT 1 FROM alexandria_scratch.thesis_tags AS tag
+              SELECT 1 FROM ${sql(getSchoolTableIdentifier("thesis_tags"))} AS tag
               WHERE tag.thesis_id = t.id AND tag.tag ~* ${searchPattern}
             )
           )
@@ -127,7 +132,7 @@ export async function querySchoolTheses(
         ${tags.length ? sql`
           AND (
             SELECT count(DISTINCT tag.tag)
-            FROM alexandria_scratch.thesis_tags AS tag
+            FROM ${sql(getSchoolTableIdentifier("thesis_tags"))} AS tag
             WHERE tag.thesis_id = t.id AND tag.tag IN ${sql(tags)}
           ) = ${tags.length}
         ` : sql``}
@@ -143,16 +148,16 @@ export async function querySchoolTheses(
             'id', a.id, 'user_id', a.user_id, 'display_name', a.display_name,
             'contribution_role', a.contribution_role, 'sort_order', a.sort_order
           ) ORDER BY a.sort_order NULLS LAST, a.id)
-          FROM alexandria_scratch.thesis_authors AS a
+          FROM ${sql(getSchoolTableIdentifier("thesis_authors"))} AS a
           WHERE a.thesis_id = t.id
         ) AS thesis_authors,
         (
           SELECT jsonb_agg(jsonb_build_object('tag', tag.tag) ORDER BY tag.id)
-          FROM alexandria_scratch.thesis_tags AS tag
+          FROM ${sql(getSchoolTableIdentifier("thesis_tags"))} AS tag
           WHERE tag.thesis_id = t.id
         ) AS thesis_tags
       FROM page_ids
-      JOIN alexandria_scratch.theses AS t ON t.id = page_ids.id
+      JOIN ${sql(getSchoolTableIdentifier("theses"))} AS t ON t.id = page_ids.id
     )
     SELECT (SELECT count(*)::text FROM matching) AS total_count,
       COALESCE(

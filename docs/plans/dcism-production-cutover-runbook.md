@@ -1,59 +1,146 @@
 # Alexandria DCISM production cutover
 
-Prepared 2026-12-05. Production deployment is pending full-app staging sign-off and explicit production deployment approval. This cutover moves the Next.js runtime to DCISM. The existing Supabase project continues to own Auth, active profiles, repository data, and Storage.
+Prepared 2026-12-21. **Supersedes the 2026-12-05 runbook**, which kept `DCISM_POSTGRES_BROWSE_ENABLED=false` and left repository data on Supabase. Production now targets isolated DCISM PostgreSQL (`alexandria_prod_db`) and local private PDF storage on `https://alexandria.dcism.org`, while sharing the existing Supabase project (`fwqeevjyglgynaccdiyz`, Option B) for Auth and `public.users`.
 
-## Rehearse the full app on DCISM
+> [!IMPORTANT]
+> **Explicitly out of scope for this cutover:**
+> - **Backups:** Deferred until after production hosting is live (track in a follow-up before broad student submissions).
+> - **Email / SMTP / DNS:** Handled in a separate conversation; do not block production DB or code isolation on SMTP.
+> - **Data migration:** Clean-slate launch — `0` thesis rows migrated. Run `1` live smoke-test upload after cutover and delete it before opening submissions.
+> - **Secrets:** Never commit real passwords, Supabase keys, session cookies, Auth links, or signed URLs in this repo or in SQL files.
 
-Start with the [staging rehearsal](https://github.com/peaceyyy/Alexandria---Thesis-Capstone-Repository/blob/3d3b2c07bea89e62de5993d4f74ac27b5f005a9f/docs/plans/school-postgres-connection-and-import-preflight.md#rehearse-the-full-app-on-dcism) and the current worktree's guest and member fixture instructions. The Migration Backend handoff records a disposable dynamic Next.js route on Bun `1.4.2` at `https://alexandria-staging.dcism.org`. Apache forwarded HTTPS to `127.0.0.1:20348`, and Bun saw `Host: alexandria-staging.dcism.org`. That is the staging proxy evidence. Full-app behavior and process recovery still need a sign-off record.
+## Locked-in production architecture
 
-| Staging check | Evidence to attach |
+| Item | Production value |
 | --- | --- |
-| Scratch browse with the dedicated read-only login | Record the deployed SHA and results for `/home?q=alexandria-qa`. A guest sees one completed card and zero with `tag=qa-wip`. An active member sees two cards and one with that tag. Confirm the expected synthetic author and tag on visible cards. |
-| Supabase-backed browse with the production candidate | Rehearse the exact candidate SHA on DCISM with `DCISM_POSTGRES_BROWSE_ENABLED=false`. Open a known accepted completed record as a guest and verify accepted WIP visibility with an approved active member. Record sign-in, refresh, sign-out, and the [private-file results](#email-and-private-files). Use the same backend project and deployment settings planned for production, and use approved fixtures or existing approved reference records. |
-| Process lifecycle | Show that the full app remains reachable after SSH logout. Record the service restart and log procedure. Show boot recovery after a DCISM-approved maintenance event, or record the supported manual recovery procedure and get its recovery time explicitly accepted by the deployment owner. |
+| Official domain | `https://alexandria.dcism.org` (`alexandria.dcism.org`) |
+| SSH / SFTP host | `ver.dcism.org` (port `22072`, user `s24103175`) |
+| Custom App loopback port | `127.0.0.1:20364` (separate from staging on `20348`) |
+| Repo / app directory | `~/alexandria.dcism.org/alexandria-prod` (`.../Alexandria`) |
+| Private PDF root | `/data/users/s24103175/alexandria-data/prod/thesis-pdfs` (`chmod 0700`, real directory outside Apache web root; do not symlink to staging) |
+| Runtime env file | `~/alexandria.dcism.org/alexandria-prod/Alexandria/.env.local` (`chmod 0600`) |
+| PostgreSQL slot posture | **Option A:** 3 new DCISM panel slots — dedicated prod DB/owner + dedicated prod `browse` login + dedicated prod `write` login |
+| PostgreSQL schema | `alexandria_prod_db` (6 tables: `theses`, `thesis_authors`, `thesis_tags` with `ON DELETE CASCADE`, `thesis_files`, `thesis_review_comments`, `thesis_audits`; **no** `profile_links`) |
+| Auth & user profiles | Shared Supabase project `fwqeevjyglgynaccdiyz` (Option B — `auth` + `public.users`) |
+| Bun runtime check | Run `bun --version` on the DCISM host before building (`Alexandria/package.json` pins `bun@1.4.5`; earlier staging docs recorded `1.4.2`) |
 
-Keep the two browse results separate. The scratch checks exercise the school database adapter with Supabase sessions. The Supabase-backed rehearsal covers the production data path, including details and file links. Record each result with the date, app URL, SHA, relevant backend mode, expected and actual outcomes, and sign-off owner.
+## Staging-first verification pipeline
 
-## Production release record
+Keep `https://alexandria-staging.dcism.org` (port `20348`, schema `alexandria_scratch`, `/data/users/s24103175/alexandria-data/staging/thesis-pdfs`) isolated from production at every step:
 
-| Item | Evidence or status |
-| --- | --- |
-| Staging candidate reviewed in Migration Backend | [`3d3b2c07bea89e62de5993d4f74ac27b5f005a9f`](https://github.com/peaceyyy/Alexandria---Thesis-Capstone-Repository/commit/3d3b2c07bea89e62de5993d4f74ac27b5f005a9f) on `school-postgres-migration`. Migration Backend reported 11 passing tests, successful type-check, lint with one existing warning, and a successful build and local start on Bun `1.4.2`. |
-| Reviewed production release | Pending. Record the full SHA, source or immutable artifact, Bun version, dependency install procedure, staging evidence, and reviewer. Deploy that exact release, including any separately reviewed changes needed for the Supabase-backed path. |
-| Official hostname | `alexandria.dcism.org` is proposed. Record the approved hostname and its assignment in the DCISM control panel. [DCISM subdomain guide](https://tutorial.dcism.org/subdomains.html) |
-| Production Custom app and loopback port | Pending. Record the separate Custom app entry and the DCISM-assigned port. Pin Next.js to `127.0.0.1` and that port. |
-| Production HTTPS and original `Host` | Pending. Record the working hostname and valid certificate, HTTP-to-HTTPS redirect, and proxy evidence that Next.js receives the original production `Host` and the HTTPS scheme. Exercise a real sign-in form through the proxy. |
-| Bun supervision | Pending. Record the approved service mechanism, process owner, absolute Bun path, working directory, service name, restart and boot recovery behavior, and log location. The DCISM tutorial documents PM2 crash restart and manual restart after reboot for its account setup. Ask DCISM which boot recovery it supports for this service. [DCISM hosting guide](https://tutorial.dcism.org/vitenext.html#run-and-persist-with-pm2) |
-| Cutover and rollback owners | Pending. Record who can operate the DCISM app, Supabase Auth settings, and Coolify, along with the cutover window and rollback decision owner. |
+1. Deploy and verify the candidate commit on staging first (see [dcism-staging-deployment-runbook.md](./dcism-staging-deployment-runbook.md)), including the new `DCISM_POSTGRES_ALLOWED_HOSTS`, `DCISM_POSTGRES_SCHEMA`, and `DCISM_POSTGRES_ALLOW_LOCALHOST` env keys.
+2. Confirm staging still reads and writes only `alexandria_scratch` and rejects unexpected `Host` headers.
+3. Verify the exact production release SHA, `bun --version` on host, and production Custom App HTTPS forwarding (`Host: alexandria.dcism.org` to `127.0.0.1:20364`) before executing the database setup.
+4. Obtain explicit sign-off before opening production to users. Browser automation and E2E verification require separate approval.
 
-### Build and server environment
+## Production `.env.local` template (values stay on server only)
 
-Run the dynamic Next.js production build from `Alexandria/` in a private release directory outside Apache's public web root. Pin the dependency install process used in staging. After approval, the DCISM supervisor should run the package's `start` script via Bun with `--hostname 127.0.0.1` and `--port` set to the approved Custom app port. Keep the production service environment separate from staging and record its protected location and owner. [Next.js self-hosting](https://nextjs.org/docs/app/guides/self-hosting) · [Next.js start options](https://nextjs.org/docs/app/api-reference/cli/next#next-start-options)
+Create `~/alexandria.dcism.org/alexandria-prod/Alexandria/.env.local` with `chmod 0600`. Populate secrets directly on the server — never paste them into git or chat logs.
 
-| Setting | Production value or source |
-| --- | --- |
-| `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Use the existing Alexandria project's URL and browser-safe key at build time and in the app environment. Confirm the project reference against the current Coolify release. The access audit recorded `fwqeevjyglgynaccdiyz`. |
-| `SUPABASE_SERVICE_ROLE_KEY` | Load the matching project's service-role key from the protected production server environment. The app uses it for server-side access, including signed file URLs. Record only the secret reference and owner. |
-| `DCISM_POSTGRES_BROWSE_ENABLED` | `false` on production and during the Supabase-backed rehearsal. |
-| `DCISM_POSTGRES_BROWSE_DATABASE`, `DCISM_POSTGRES_BROWSE_USER`, `DCISM_POSTGRES_BROWSE_PASSWORD` | Leave unset on production. Store the dedicated read-only login in staging only. The adapter also checks the original `Host` against `alexandria-staging.dcism.org`. |
+```env
+# Shared Supabase Auth & public.users (Option B — project fwqeevjyglgynaccdiyz)
+NEXT_PUBLIC_SUPABASE_URL=
+NEXT_PUBLIC_SUPABASE_ANON_KEY=
+SUPABASE_SERVICE_ROLE_KEY=
 
-Keep secret values, session cookies, Auth links, and signed Storage URLs out of the release record and deployment logs. Production PostgreSQL requires a separate reviewed cutover covering data movement, access, and recovery. See the [school PostgreSQL migration plan](https://github.com/peaceyyy/Alexandria---Thesis-Capstone-Repository/blob/3d3b2c07bea89e62de5993d4f74ac27b5f005a9f/docs/plans/school-postgres-data-migration-plan.md).
+# DCISM PostgreSQL runtime guards
+DCISM_POSTGRES_ALLOWED_HOSTS=alexandria.dcism.org
+DCISM_POSTGRES_SCHEMA=alexandria_prod_db
+DCISM_POSTGRES_ALLOW_LOCALHOST=false
 
-## Email and private files
+# Dedicated prod read-only browse login (Option A slot 2)
+DCISM_POSTGRES_BROWSE_ENABLED=true
+DCISM_POSTGRES_BROWSE_DATABASE=
+DCISM_POSTGRES_BROWSE_USER=
+DCISM_POSTGRES_BROWSE_PASSWORD=
 
-Use the [staging runbook's email and private-file section](https://github.com/peaceyyy/Alexandria---Thesis-Capstone-Repository/blob/3d3b2c07bea89e62de5993d4f74ac27b5f005a9f/docs/plans/school-postgres-connection-and-import-preflight.md#email-and-private-files) for the starting settings. Confirm DCISM approval to use the existing Supabase Auth and mail sender for student accounts. In Supabase, record the actual current **Site URL**, redirect entries, destination used by each enabled email template or staff-issued flow, and approved sender and delivery readiness. Capture the URL settings in a rollback snapshot before changing them. [Supabase redirect URLs](https://supabase.com/docs/guides/auth/redirect-urls) · [Supabase email templates](https://supabase.com/docs/guides/auth/auth-email-templates) · [Supabase SMTP](https://supabase.com/docs/guides/auth/auth-smtp)
+# Dedicated prod least-privilege write login (Option A slot 3)
+DCISM_POSTGRES_UPLOAD_ENABLED=true
+DCISM_POSTGRES_WRITE_DATABASE=
+DCISM_POSTGRES_WRITE_USER=
+DCISM_POSTGRES_WRITE_PASSWORD=
 
-The staging candidate's signup passes no `emailRedirectTo`, so its confirmation link uses the project's Site URL fallback with the standard template. Check the live template for any override. The shared project's fallback also serves the public deployment during staging. Rehearse delivery with an approved test inbox under the existing settings and record where the link lands. At the approved cutover, set the Site URL to `https://<approved-hostname>` and add the exact redirect targets required by enabled flows. Repeat the confirmation flow on the new host and check that a confirmed account still needs an active Alexandria profile for member access. Exercise other email flows only if the deployed app or staff uses them. Expect users moving between the two domains to sign in again. [Signup source](https://github.com/peaceyyy/Alexandria---Thesis-Capstone-Repository/blob/3d3b2c07bea89e62de5993d4f74ac27b5f005a9f/Alexandria/lib/services/auth-service.ts#L36) · [Supabase redirect URLs](https://supabase.com/docs/guides/auth/redirect-urls)
+# Isolated private PDF storage root (chmod 0700, outside public web root)
+DCISM_THESIS_PDF_DIR=/data/users/s24103175/alexandria-data/prod/thesis-pdfs
+```
 
-Keep PDFs and covers in the existing Supabase Storage buckets. On known reference records, verify that a guest can open an accepted completed PDF and that an approved active member can open an accepted WIP PDF and its available cover. From a guest session, request the same WIP detail and file or cover routes directly. They must withhold restricted content and signed redirects. Confirm the same WIP objects have no unsigned public Storage path. Check effective access through the Supabase Data API and legacy RPCs as well. The December 1 audit flagged broader guest metadata visibility and older submission and review contracts. Record current evidence for the features in the release before relying on the app checks, and keep backend reconciliation in its own reviewed change. [Supabase access audit](../reports/2026-12-01-alexandria-supabase-access-audit.md) · [Repository access checks](https://github.com/peaceyyy/Alexandria---Thesis-Capstone-Repository/blob/3d3b2c07bea89e62de5993d4f74ac27b5f005a9f/docs/repository-access-manual-verification.md#4-related-records-and-direct-links)
+> [!NOTE]
+> `NEXT_PUBLIC_*` values are embedded during `bun run build`. Re-run `bun run build` whenever any `NEXT_PUBLIC_*` variable changes.
 
-## Approved cutover
+## Database setup sequence (Adminer / `psql`)
 
-1. Close the staging checks and pin the production release record. Obtain explicit production deployment approval before provisioning or deploying the production app or editing shared Supabase Auth settings. If further code verification is needed, wait for `Human review approved; run verification.` Browser automation and E2E require separate approval.
-2. Confirm the existing Coolify deployment at `https://dcism-alexandria.gdgoc.tech/` is healthy and retain its deployed artifact, domain, and service configuration. Record the current Supabase URL settings before editing them. Keep Coolify serving traffic through the agreed rollback window.
-3. Bring up the approved release behind the production Custom app. Confirm HTTPS, forwarding and process supervision. Check guest browse, approved-member sign-in and refresh, and private file access through the production proxy before directing users to the new address.
-4. Make the approved Supabase Site URL and redirect updates. Confirm email delivery and link landing on the official hostname, then publish the new app URL. Record the applied settings and the outcomes, and watch DCISM logs for proxy, auth, and Storage failures during the cutover window.
+Provision all 3 Option A database slots in the DCISM control panel first, then run these reviewed scripts in exact order. Replace placeholder login names only in your local Adminer/`psql` session — keep the checked-in SQL files placeholder-only.
+
+| Step | Script | Run as | What it verifies or applies |
+| --- | --- | --- | --- |
+| 1 | [prod-inventory.sql](../sql/checks/school-postgres/preflight/prod-inventory.sql) | Prod DB owner | Checks `current_database()`, `current_user`, `server_version`, schema creation rights, `public` objects, extensions, `alexandria_prod_db_exists = false`, and `alexandria_scratch_exists` (`false` confirms isolated DB). |
+| 2 | [prod-login-candidates.sql](../sql/checks/school-postgres/preflight/prod-login-candidates.sql) | Prod DB owner | Verifies both prod login slots exist, can log in and connect, have no admin flags, are not members of DB/schema owners, are distinct (`browse <> write`), lack `CREATE` on `alexandria_prod_db`, and have no access to `alexandria_scratch` (safe if schema absent). |
+| 3 | [create-prod-schema.sql](../sql/school-postgres/create-prod-schema.sql) | Prod DB owner | Creates `alexandria_prod_db` (plain `CREATE SCHEMA` fails if it already exists), revokes `PUBLIC` grants, creates all 6 tables (`thesis_tags.thesis_id` includes `ON DELETE CASCADE`; no `profile_links`), and adds all 10 standalone indexes. |
+| 4 | [prod-owner-grant-check.sql](../sql/checks/school-postgres/preflight/prod-owner-grant-check.sql) | Prod DB owner | Confirms ownership, `USAGE WITH GRANT OPTION`, and all required table/column/sequence `WITH GRANT OPTION` privileges before granting. |
+| 5 | [grant-prod-browse-login.sql](../sql/school-postgres/grant-prod-browse-login.sql) | Prod DB owner | Grants `USAGE` on `alexandria_prod_db` and `SELECT` on `theses`, `thesis_authors`, `thesis_tags`, and `thesis_files` only (no comments, audits, sequences, or writes). |
+| 6 | [grant-prod-write-login.sql](../sql/school-postgres/grant-prod-write-login.sql) | Prod DB owner | Grants `USAGE`, table `SELECT`/`INSERT`, scoped column `UPDATE` (16 mutable `theses` columns, `thesis_files.is_primary`, 3 `thesis_review_comments` columns), `DELETE` on `thesis_authors`/`thesis_tags`/`thesis_review_comments`, append-only `thesis_audits`, and `USAGE, SELECT` on all 6 `*_id_seq` sequences. |
+| 7 | [prod-schema-postflight.sql](../sql/checks/school-postgres/postflight/prod-schema-postflight.sql) | Prod DB owner | Confirms `0` rows in all 6 tables, `profile_links_absent = true`, `validated_cascading_fks = 5`, `matched_expected_indexes = 10`, and `0` `PUBLIC` grants on schema, tables, and sequences. |
+| 8 | [prod-role-grants-postflight.sql](../sql/checks/school-postgres/postflight/prod-role-grants-postflight.sql) | Prod DB owner | Verifies full browse/write privilege matrix, blocked immutable columns/deletes/truncates, `distinct_from_browse = true`, and no cross-schema `alexandria_scratch` access. |
+| 9 | [prod-runtime-browse-check.sql](../sql/checks/school-postgres/postflight/prod-runtime-browse-check.sql) | Prod **browse** login (`psql`) | Confirms non-owner login session, `0` rows on 4 browse tables, and no access to comments, audits, `CREATE`, or writes. |
+| 10 | [prod-runtime-write-check.sql](../sql/checks/school-postgres/postflight/prod-runtime-write-check.sql) | Prod **write** login (`psql`) | Confirms non-owner login session, `0` rows on all 6 tables, and no `CREATE`, `DELETE` on `theses`/`files`, or `UPDATE` on `thesis_audits`. |
+
+## Filesystem & app deployment (DCISM SSH)
+
+1. **Create the isolated private PDF directory and confirm Bun version:**
+   ```bash
+   mkdir -p /data/users/s24103175/alexandria-data/prod/thesis-pdfs
+   chmod 0700 /data/users/s24103175/alexandria-data/prod/thesis-pdfs
+   ls -ld /data/users/s24103175/alexandria-data/prod/thesis-pdfs
+   /usr/local/bin/bun --version
+   ```
+   Confirm `ls -ld` shows `drwx------` on a real directory (not a symlink) outside Apache's public web root. If `/usr/local/bin/bun --version` differs from `1.4.5` (pinned in `Alexandria/package.json`), confirm compatibility or request a runtime update from DCISM before proceeding.
+
+2. **Deploy the reviewed release and build:**
+   ```bash
+   cd ~/alexandria.dcism.org/alexandria-prod
+   git fetch && git checkout <reviewed-sha>
+
+   cd Alexandria
+   chmod 0600 .env.local
+   /usr/local/bin/bun install
+   /usr/local/bin/bun run build
+   ```
+
+3. **Restart only the production Custom App worker (port `20364`):**
+   Do not launch a second `nohup` process alongside the DCISM Custom App supervisor, and never match bare `next-server` (staging runs on the same user account at port `20348`). Match the `bun` wrapper PID by port `20364`, then find its child `next-server` PID by `PPID`:
+   ```bash
+   ps -u "$USER" -o pid,ppid,args | grep -E 'bun.*--port[= ]20364([^0-9]|$)' | grep -v grep
+   ```
+   Inspect the child process whose `PPID` equals `<prod-bun-pid>`:
+   ```bash
+   ps -u "$USER" -o pid,ppid,args | awk -v p="<prod-bun-pid>" '$2 == p'
+   ```
+   Restart only those production PIDs so the supervisor respawns cleanly on port `20364`:
+   ```bash
+   kill <prod-bun-pid> <prod-next-pid>
+   sleep 3
+   ps -u "$USER" -o pid,ppid,args | grep -E 'bun.*--port[= ]20364([^0-9]|$)' | grep -v grep
+   ```
+
+4. **Check loopback and HTTPS reachability before smoke testing:**
+   ```bash
+   curl -sS -I -H 'Host: alexandria.dcism.org' http://127.0.0.1:20364/home
+   curl -sS -I https://alexandria.dcism.org/home
+   ```
+   Confirm valid TLS, HTTP-to-HTTPS redirect, and that a wrong `Host` header is rejected by the DCISM Postgres guard.
+
+## Live smoke test & clean-slate cleanup
+
+1. Sign in as an approved owner/admin account at `https://alexandria.dcism.org` (using the shared Supabase Auth project).
+2. Submit **1** temporary smoke-test thesis with a small PDF, verify it appears in the review queue, verify the PDF streams through the app (and is withheld when signed out if not yet accepted/completed), and record its exact numeric `id` and `<uuid>.pdf` filename.
+3. Run [prod-smoke-test-cleanup.sql](../sql/checks/school-postgres/postflight/prod-smoke-test-cleanup.sql) as the `alexandria_prod_db` schema owner with `smoke_test_thesis_id` set to that exact `id`. The script verifies `total_theses = 1`, logs the `<uuid>.pdf` storage key(s), confirms `ON DELETE CASCADE` clears all 5 child tables, and rolls back on any mismatch.
+   *(If you want the first real submission to start at `id = 1`, you may optionally uncomment the `TRUNCATE ... RESTART IDENTITY` block in that file before opening submissions — never after real submissions exist.)*
+4. Delete the logged `<uuid>.pdf` file from `/data/users/s24103175/alexandria-data/prod/thesis-pdfs` and confirm the directory is empty (`ls -la`).
+5. Re-run [prod-schema-postflight.sql](../sql/checks/school-postgres/postflight/prod-schema-postflight.sql) and confirm `0` rows across all 6 tables before opening submissions.
 
 ## Rollback
 
-Roll back if the new app is persistently unavailable or fails sign-in, email confirmation, or restricted file access. Stop directing users to the DCISM URL and restore Coolify as the public entry point. If the new endpoint is serving restricted content incorrectly, have the DCISM owner take its route out of service. Restore the captured Supabase Site URL and redirect settings, then confirm Coolify browse, sign-in and a fresh Auth email link. Both web deployments use the same Supabase backend. Repository records and Storage objects stay in that project throughout the hosting rollback.
+- **Disable writes or DB access immediately:** Set `DCISM_POSTGRES_UPLOAD_ENABLED=false` (and/or `DCISM_POSTGRES_BROWSE_ENABLED=false`) in `~/alexandria.dcism.org/alexandria-prod/Alexandria/.env.local`, then restart **only** the port `20364` PIDs using the PPID-scoped commands above.
+- **Preserve evidence:** Leave any committed `alexandria_prod_db` rows and files in `/data/users/s24103175/alexandria-data/prod/thesis-pdfs` intact for inspection and reconciliation.
+- **Staging isolation:** Do not alter `alexandria_scratch`, port `20348`, or `/data/users/s24103175/alexandria-data/staging/thesis-pdfs` during a production rollback.
+- **Previous hosting / shared Auth:** If rolling back public traffic to the previous hosting endpoint, follow the approved DNS/Supabase Site URL plan handled in the separate email/SMTP/DNS track.

@@ -1,5 +1,6 @@
 import { AdminDataState } from "@/app/admin/_components/admin-data-state";
 import { UserManagementView } from "@/app/admin/_components/user-management-view";
+import { isAccountNoticeDeliveryEnabled } from "@/lib/services/account-notice-service";
 import { getCurrentUser } from "@/lib/services/auth-service";
 import {
   getUserRoleCounts,
@@ -73,6 +74,7 @@ export default async function UsersPage({
       roleCounts={countsResult.data}
       pagination={usersResult.meta}
       rows={usersResult.data}
+      emailDeliveryEnabled={isAccountNoticeDeliveryEnabled()}
     />
   );
 }

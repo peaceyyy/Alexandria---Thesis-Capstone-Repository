@@ -111,7 +111,7 @@ function SubmissionToast({
           </span>{" "}
           <span className="text-[var(--color-text-muted)] opacity-80">
             {isVerified
-              ? "Your @usc.edu.ph account is active. Welcome to Alexandria."
+              ? "Your @usc.edu.ph account is active. Welcome to Alexandria!"
               : isPublished
                 ? "This staff record is now visible in the repository."
                 : isResubmitted

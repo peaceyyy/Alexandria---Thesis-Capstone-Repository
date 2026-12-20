@@ -3,7 +3,7 @@ import { isSchoolThesisUploadEnabled } from "@/lib/services/school-thesis-upload
 
 export const dynamic = "force-dynamic";
 
-/** The review queue lives on the school review route during staging, or dashboard status filter. */
+/** The review queue lives on the school review route when enabled, or dashboard status filter. */
 export default async function AdminReviewIndexPage() {
   if (await isSchoolThesisUploadEnabled()) {
     redirect("/school/review");

@@ -6,6 +6,7 @@ import {
   mapSchoolAuditsToActivityItems,
   type SchoolAdminAuditRow,
 } from "./school-admin-audit-helpers";
+import { getSchoolTableIdentifier } from "./school-postgres-config";
 import { getSchoolWritePool, isSchoolThesisUploadEnabled } from "./school-thesis-upload-config";
 import { loadSupabaseUserNames } from "./school-user-names";
 import type {
@@ -65,8 +66,8 @@ export async function listSchoolAdminActivity(
           a.change_description,
           a.updated_at,
           to_char(a.updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS occurred_at
-        FROM alexandria_scratch.thesis_audits AS a
-        JOIN alexandria_scratch.theses AS t ON t.id = a.thesis_id
+        FROM ${sql(getSchoolTableIdentifier("thesis_audits"))} AS a
+        JOIN ${sql(getSchoolTableIdentifier("theses"))} AS t ON t.id = a.thesis_id
         ${includeTrashed ? sql`` : sql`WHERE t.review_status <> 'trashed'`}
       ),
       paged AS (

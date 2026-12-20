@@ -58,7 +58,7 @@ export default async function HomePage({
     redirect("/school/submissions");
   }
   const showOwnSubmissions = requestedOwnSubmissions && Boolean(user);
-  const isScratchBrowse = !showOwnSubmissions && await isSchoolThesisBrowseEnabled();
+  const isSchoolBrowse = !showOwnSubmissions && await isSchoolThesisBrowseEnabled();
 
   const [researchResult, ownSubmissionsResult, flaggedSubmissionsResult, schoolSubmissionsResult] =
     await Promise.all([
@@ -114,7 +114,7 @@ export default async function HomePage({
         role={role}
         profileName={user?.profile_name ?? null}
         isMySubmissions={showOwnSubmissions}
-        isScratchBrowse={isScratchBrowse}
+        isSchoolBrowse={isSchoolBrowse}
         isSchoolUploadEnabled={isSchoolUploadEnabled}
         flaggedSubmissionCount={flaggedSubmissionCount}
       />

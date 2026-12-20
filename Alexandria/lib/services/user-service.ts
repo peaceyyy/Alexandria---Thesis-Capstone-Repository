@@ -1,7 +1,12 @@
 "use server";
 
+import { isDeactivationNoticeCategory } from "../auth/deactivation-reasons";
 import { createAdminClient } from "../supabase/admin";
 import { createClient } from "../supabase/server";
+import {
+  isAccountNoticeDeliveryEnabled,
+  sendDeactivationNotice,
+} from "./account-notice-service";
 import { requireRole } from "./_guards";
 import {
   err,
@@ -10,6 +15,8 @@ import {
   ok,
 } from "./result";
 import type {
+  DeactivateUserOptions,
+  DeactivateUserResult,
   ServiceResult,
   UserAdminRow,
   UserListParams,
@@ -248,7 +255,8 @@ export async function updateUserRole(
 export async function deactivateUser(
   userId: string,
   reason: string,
-): Promise<ServiceResult<null>> {
+  options?: DeactivateUserOptions,
+): Promise<ServiceResult<DeactivateUserResult>> {
   try {
     const actor = await requireRole(["admin"]);
     const normalizedReason = reason.trim();
@@ -292,7 +300,39 @@ export async function deactivateUser(
       );
     }
 
-    return ok(null);
+    if (options?.userCategory && isDeactivationNoticeCategory(options.userCategory)) {
+      if (!isAccountNoticeDeliveryEnabled()) {
+        return ok({ noticeDeliveryStatus: "not_configured" });
+      }
+
+      try {
+        const { data: targetProfile } = await supabase
+          .from("users")
+          .select("email, profile_name")
+          .eq("id", userId)
+          .maybeSingle();
+
+        if (targetProfile?.email) {
+          const delivery = await sendDeactivationNotice({
+            recipientEmail: targetProfile.email,
+            recipientName: targetProfile.profile_name ?? "",
+            category: options.userCategory,
+            userNotice: options.userNotice,
+          });
+          return ok({ noticeDeliveryStatus: delivery.status });
+        }
+
+        return ok({ noticeDeliveryStatus: "failed" });
+      } catch (noticeError) {
+        console.error(
+          "[user-service] Failed to prepare deactivation notice email:",
+          { userId, error: noticeError },
+        );
+        return ok({ noticeDeliveryStatus: "failed" });
+      }
+    }
+
+    return ok({ noticeDeliveryStatus: "skipped" });
   } catch (error) {
     return err(
       normalizeServiceError(error, "The account could not be deactivated."),

@@ -246,7 +246,10 @@ describe("user-service", () => {
 
     const result = await deactivateUser("member-id", "Policy violation");
 
-    expect(result).toEqual({ data: null, error: null });
+    expect(result).toEqual({
+      data: { noticeDeliveryStatus: "skipped" },
+      error: null,
+    });
     expect(consoleErrorSpy).toHaveBeenCalled();
     consoleErrorSpy.mockRestore();
   });

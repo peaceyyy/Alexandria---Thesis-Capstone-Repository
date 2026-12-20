@@ -91,6 +91,7 @@ describe("submitSchoolThesis", () => {
     vi.clearAllMocks();
     tempRoot = await mkdtemp(path.join(os.tmpdir(), "alexandria-school-upload-"));
     vi.stubEnv("DCISM_THESIS_PDF_DIR", tempRoot);
+    vi.stubEnv("DCISM_POSTGRES_SCHEMA", "alexandria_scratch");
     vi.mocked(isSchoolThesisUploadEnabled).mockResolvedValue(true);
     vi.mocked(requireSession).mockResolvedValue(makeMember());
 
@@ -104,18 +105,26 @@ describe("submitSchoolThesis", () => {
     };
 
     const sqlMock = Object.assign(
-      vi.fn(async (strings: TemplateStringsArray, ...values: unknown[]) => {
+      vi.fn((firstArg: unknown, ...values: unknown[]) => {
+        if (typeof firstArg === "string") {
+          return { identifier: firstArg };
+        }
+        const strings = firstArg as TemplateStringsArray;
         sqlCalls.push([strings.join("?"), ...values]);
-        return preflightResult;
+        return Promise.resolve(preflightResult);
       }),
       {
         begin: vi.fn(async (callback: (tx: unknown) => Promise<number>) => {
-          const txFn = vi.fn(async (strings: TemplateStringsArray, ...values: unknown[]) => {
+          const txFn = vi.fn((firstArg: unknown, ...values: unknown[]) => {
+            if (typeof firstArg === "string") {
+              return { identifier: firstArg };
+            }
+            const strings = firstArg as TemplateStringsArray;
             txCalls.push([strings.join("?"), ...values]);
             if (txCalls.length === 1) {
-              return [{ id: 42 }];
+              return Promise.resolve([{ id: 42 }]);
             }
-            return [];
+            return Promise.resolve([]);
           });
           return callback(txFn);
         }),
@@ -123,12 +132,16 @@ describe("submitSchoolThesis", () => {
     );
 
     sqlMock.begin.mockImplementation(async (callback: (tx: unknown) => Promise<number>) => {
-      const txFn = vi.fn(async (strings: TemplateStringsArray, ...values: unknown[]) => {
+      const txFn = vi.fn((firstArg: unknown, ...values: unknown[]) => {
+        if (typeof firstArg === "string") {
+          return { identifier: firstArg };
+        }
+        const strings = firstArg as TemplateStringsArray;
         txCalls.push([strings.join("?"), ...values]);
         if (txCalls.length === 1) {
-          return [{ id: 42 }];
+          return Promise.resolve([{ id: 42 }]);
         }
-        return [];
+        return Promise.resolve([]);
       });
       // Default calls callback which executes inserts on txFn; tests may override begin.
       void txImpl;
@@ -242,10 +255,13 @@ describe("submitSchoolThesis", () => {
     const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     let callIndex = 0;
     const sqlMock = Object.assign(
-      vi.fn(async () => {
+      vi.fn((firstArg: unknown) => {
+        if (typeof firstArg === "string") {
+          return { identifier: firstArg };
+        }
         callIndex += 1;
-        if (callIndex === 1) return [];
-        throw new Error("connection lost during lookup");
+        if (callIndex === 1) return Promise.resolve([]);
+        return Promise.reject(new Error("connection lost during lookup"));
       }),
       {
         begin: vi.fn(async () => {
@@ -287,26 +303,36 @@ describe("submitSchoolThesis", () => {
 describe("listOwnSchoolSubmissions", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.stubEnv("DCISM_POSTGRES_SCHEMA", "alexandria_scratch");
     vi.mocked(isSchoolThesisUploadEnabled).mockResolvedValue(true);
     vi.mocked(requireSession).mockResolvedValue(makeMember());
   });
 
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it("maps authors and createdAt timestamp for the active submitter", async () => {
-    const sqlMock = vi.fn().mockResolvedValue([
-      {
-        id: 7,
-        title: "Alexandria QA Campus Room Finder",
-        authors: ["Alexandria QA Author", "Co-Author"],
-        department: "CS",
-        study_type: "thesis",
-        project_progress: "in_progress",
-        review_status: "for_review",
-        year: 2026,
-        has_primary_pdf: true,
-        flagged_comment_count: 2,
-        created_at: "2026-12-06 01:41:06.705432+08",
-      },
-    ]);
+    const sqlMock = vi.fn((firstArg: unknown) => {
+      if (typeof firstArg === "string") {
+        return { identifier: firstArg };
+      }
+      return Promise.resolve([
+        {
+          id: 7,
+          title: "Alexandria QA Campus Room Finder",
+          authors: ["Alexandria QA Author", "Co-Author"],
+          department: "CS",
+          study_type: "thesis",
+          project_progress: "in_progress",
+          review_status: "for_review",
+          year: 2026,
+          has_primary_pdf: true,
+          flagged_comment_count: 2,
+          created_at: "2026-12-06 01:41:06.705432+08",
+        },
+      ]);
+    });
     vi.mocked(getSchoolWritePool).mockReturnValue(sqlMock as never);
 
     const result = await listOwnSchoolSubmissions();

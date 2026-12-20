@@ -317,6 +317,18 @@ export type AdminDashboardSnapshot = {
 };
 export type UserAccountStatus = "active" | "deactivated";
 export type UserRoleCounts = Record<UserRole, number>;
+export type AccountNoticeDeliveryStatus =
+  | "sent"
+  | "not_configured"
+  | "failed"
+  | "skipped";
+export type DeactivateUserOptions = {
+  userCategory?: import("../auth/deactivation-reasons").DeactivationNoticeCategory;
+  userNotice?: string;
+};
+export type DeactivateUserResult = {
+  noticeDeliveryStatus: AccountNoticeDeliveryStatus;
+};
 /** Frontend-safe row shape for admin user management. */
 export type UserAdminRow = CurrentUser & {
   deactivated_at: string | null;

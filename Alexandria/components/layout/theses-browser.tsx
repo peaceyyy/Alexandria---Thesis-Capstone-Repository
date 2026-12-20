@@ -29,7 +29,7 @@ type ThesesBrowserProps = {
   role: UserRole | null;
   profileName: string | null;
   isMySubmissions: boolean;
-  isScratchBrowse?: boolean;
+  isSchoolBrowse?: boolean;
   isSchoolUploadEnabled?: boolean;
   flaggedSubmissionCount: number;
 };
@@ -53,7 +53,7 @@ function ThesesBrowserInner({
   role,
   profileName,
   isMySubmissions,
-  isScratchBrowse = false,
+  isSchoolBrowse = false,
   isSchoolUploadEnabled = false,
   flaggedSubmissionCount,
 }: ThesesBrowserProps) {
@@ -426,7 +426,7 @@ function ThesesBrowserInner({
               );
 
               // Keep school and Supabase record routes separate because numeric IDs can overlap.
-              if (isScratchBrowse) {
+              if (isSchoolBrowse) {
                 return (
                   <Link
                     key={item.id}

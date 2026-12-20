@@ -16,6 +16,10 @@ Operational reference for deploying reviewed commits from `school-postgres-migra
 ## Required `.env.local` keys (values stay on server only)
 
 ```env
+DCISM_POSTGRES_ALLOWED_HOSTS=alexandria-staging.dcism.org
+DCISM_POSTGRES_SCHEMA=alexandria_scratch
+DCISM_POSTGRES_ALLOW_LOCALHOST=false
+
 DCISM_POSTGRES_BROWSE_ENABLED=true
 DCISM_POSTGRES_BROWSE_DATABASE=s24103175_alexandria
 DCISM_POSTGRES_BROWSE_USER=s24103175_alexandria_browse
@@ -40,15 +44,20 @@ DCISM_POSTGRES_WRITE_PASSWORD=
    bun run build
    ```
 
-2. **Find your current staging worker PIDs and restart them via the supervisor:**
+2. **Find your current staging worker PIDs (port `20348` only) and restart them via the supervisor:**
+   *(Do not grep bare `next-server` — production shares the same SSH user on port `20364`, and its `next-server` child process may not include the port flag in its own argv. Match the `bun` wrapper PID by port `20348`, then locate its child PID by `PPID`.)*
    ```bash
-   ps -u "$USER" -o pid,ppid,args | grep -E '20348|next-server' | grep -v grep
+   ps -u "$USER" -o pid,ppid,args | grep -E 'bun.*--port[= ]20348([^0-9]|$)' | grep -v grep
    ```
-   Kill both the `bun` wrapper PID and its child `next start` PID (never touch PIDs belonging to other users), then wait a few seconds for the supervisor to respawn:
+   Find the child `next start` / `next-server` PID whose `PPID` equals `<staging-bun-pid>`:
    ```bash
-   kill <bun-pid> <next-pid>
+   ps -u "$USER" -o pid,ppid,args | awk -v p="<staging-bun-pid>" '$2 == p'
+   ```
+   Kill only that staging `bun` wrapper PID and its child PID (never touch PIDs belonging to other users or port `20364`), then wait a few seconds for the supervisor to respawn:
+   ```bash
+   kill <staging-bun-pid> <staging-next-pid>
    sleep 3
-   ps -u "$USER" -o pid,ppid,args | grep -E '20348|next-server' | grep -v grep
+   ps -u "$USER" -o pid,ppid,args | grep -E 'bun.*--port[= ]20348([^0-9]|$)' | grep -v grep
    ```
 
 3. **Verify the respawned server locally and over HTTPS:**
