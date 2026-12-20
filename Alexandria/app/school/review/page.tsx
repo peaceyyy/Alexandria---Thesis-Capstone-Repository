@@ -92,8 +92,8 @@ export default async function SchoolReviewQueuePage({
               </h1>
               <p className="mt-1 text-sm text-[var(--color-text-muted)]">
                 {viewer.role === "admin"
-                  ? "Review school submissions, leave field comments, and approve, flag, or trash records."
-                  : "Review school submissions and leave field comments to escalate decisions to administrators."}
+                  ? "Review submissions, leave field comments, and approve, flag, or trash records."
+                  : "Review submissions and leave field comments to escalate decisions to administrators."}
               </p>
 
               <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
@@ -127,7 +127,7 @@ export default async function SchoolReviewQueuePage({
                     name="q"
                     defaultValue={query}
                     placeholder="Search title…"
-                    aria-label="Search school review queue by title"
+                    aria-label="Search review queue by title"
                     className="h-8 rounded-md border border-[var(--color-separator-mid)] bg-[var(--color-surface)] px-3 text-xs text-[var(--color-text)] placeholder:text-[var(--color-text-muted)]"
                   />
                   <button
@@ -149,7 +149,7 @@ export default async function SchoolReviewQueuePage({
               </div>
             ) : items.length === 0 ? (
               <div className="mt-6 rounded-xl border border-[var(--color-separator)] bg-[var(--color-surface-alt)]/50 p-10 text-center text-sm text-[var(--color-text-muted)]">
-                No school submissions match this filter.
+                No submissions match this filter.
               </div>
             ) : (
               <div className="mt-6 divide-y divide-[var(--color-separator)] rounded-xl border border-[var(--color-separator)] bg-[var(--color-surface)]">

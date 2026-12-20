@@ -297,12 +297,6 @@ export function ThesisUploadWizard({ mode = "supabase" }: ThesisUploadWizardProp
         </p>
         <UploadHeader onLogoClick={handleLogoClick} />
 
-        {isSchoolMode && (
-          <div className="border-b border-[var(--color-separator)] bg-[var(--color-surface-alt)] px-4 py-2 text-center text-xs font-medium text-[var(--color-text-muted)]">
-            School Submission — saves directly to DCISM PostgreSQL and private PDF storage.
-          </div>
-        )}
-
         <div className="relative border-b border-[var(--color-separator)] px-4">
           <button
             type="button"

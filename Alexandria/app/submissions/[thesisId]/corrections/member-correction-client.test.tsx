@@ -117,7 +117,7 @@ describe("MemberCorrectionClient", () => {
 
     expect(screen.getByText("Teaser thumbnail")).toBeInTheDocument();
     expect(
-      screen.getByText(/unavailable for now on school submissions/i),
+      screen.getByText(/unavailable for now\./i),
     ).toBeInTheDocument();
     expect(screen.queryByText(/choose teaser image/i)).not.toBeInTheDocument();
   });

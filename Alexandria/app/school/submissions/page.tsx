@@ -65,7 +65,7 @@ export default async function SchoolSubmissionsPage() {
                   My Submissions
                 </h1>
                 <p className="mt-1 text-sm text-[var(--color-text-muted)]">
-                  Records submitted directly to DCISM PostgreSQL and private PDF storage.
+                  Moderators review each submission and may leave comments if revisions are needed. Check back here for status updates and feedback.
                 </p>
               </div>
               <Link
@@ -75,6 +75,25 @@ export default async function SchoolSubmissionsPage() {
                 <Plus size={15} aria-hidden />
                 Contribute
               </Link>
+            </div>
+
+            <div className="mt-5 grid gap-3 rounded-xl border border-[var(--color-separator)] bg-[var(--color-surface-alt)]/50 p-4 text-xs sm:grid-cols-2">
+              <div>
+                <p className="font-semibold text-[var(--color-text)]">
+                  Published / Completed
+                </p>
+                <p className="mt-0.5 text-[var(--color-text-muted)]">
+                  Papers already published or presented at a conference. Visible to everyone, including guests, once approved.
+                </p>
+              </div>
+              <div>
+                <p className="font-semibold text-[var(--color-text)]">
+                  Work in progress
+                </p>
+                <p className="mt-0.5 text-[var(--color-text-muted)]">
+                  Approved proposals (such as Thesis 1) not yet published or presented. Visible only to signed-in USC members once approved.
+                </p>
+              </div>
             </div>
 
             {submissionsResult.error ? (
@@ -88,10 +107,10 @@ export default async function SchoolSubmissionsPage() {
               <div className="mt-6 flex flex-col items-center justify-center rounded-xl border border-[var(--color-separator)] bg-[var(--color-surface-alt)]/50 p-10 text-center">
                 <FileText size={32} className="mb-3 text-[var(--color-text-muted)]/60" aria-hidden />
                 <h2 className="text-base font-semibold text-[var(--color-text)]">
-                  No school submissions yet
+                  No submissions yet
                 </h2>
                 <p className="mt-1 max-w-sm text-sm text-[var(--color-text-muted)]">
-                  Submit a work-in-progress or completed thesis to store its record and PDF in the DCISM repository.
+                  Submit a work-in-progress or completed thesis to send it for moderator review.
                 </p>
               </div>
             ) : (

@@ -108,7 +108,7 @@ export function StepUpload({
           </>
         ) : (
           <p className="mt-4 rounded-xl border border-[var(--color-separator)] bg-[var(--color-surface-alt)]/50 px-4 py-3 text-sm text-[var(--color-text-muted)]">
-            Teaser cover uploads are unavailable for now on school submissions.
+            Teaser cover uploads are unavailable for now.
           </p>
         )}
       </section>

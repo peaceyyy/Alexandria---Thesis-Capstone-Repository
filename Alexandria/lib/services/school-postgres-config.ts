@@ -88,6 +88,16 @@ export function getSchoolPostgresApplicationName(role: "browse" | "upload"): str
 }
 
 /**
+ * Return true only for the staging environment so visual cues never appear in production.
+ */
+export function isStagingEnvironment(): boolean {
+  const appEnv = process.env.APP_ENV?.trim().toLowerCase();
+  if (appEnv === "staging") return true;
+  if (appEnv === "production") return false;
+  return process.env.DCISM_POSTGRES_SCHEMA?.trim() === "alexandria_scratch";
+}
+
+/**
  * Resolve the DCISM PostgreSQL host and port from environment variables.
  * Blank values fall back to localhost:5432; non-empty invalid values throw.
  */

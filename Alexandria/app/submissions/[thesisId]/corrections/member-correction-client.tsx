@@ -945,7 +945,7 @@ export function MemberCorrectionClient({
                 Teaser thumbnail
               </p>
               <p className="text-sm text-[var(--color-text-muted)]">
-                Unavailable for now on school submissions.
+                Unavailable for now.
               </p>
             </div>
           )}

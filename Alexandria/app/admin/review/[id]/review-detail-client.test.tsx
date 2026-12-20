@@ -206,7 +206,7 @@ describe("ReviewDetailClient", () => {
 
     expect(screen.getByText("Teaser Thumbnail")).toBeInTheDocument();
     expect(
-      screen.getByText(/unavailable for now on school submissions/i),
+      screen.getByText(/unavailable for now\./i),
     ).toBeInTheDocument();
     expect(screen.queryByText(/replace teaser/i)).not.toBeInTheDocument();
   });

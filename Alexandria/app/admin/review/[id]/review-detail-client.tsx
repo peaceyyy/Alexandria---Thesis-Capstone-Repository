@@ -1203,7 +1203,7 @@ export function ReviewDetailClient({
                     Teaser Thumbnail
                   </p>
                   <p className="text-sm text-[var(--color-text-muted)]">
-                    Unavailable for now on school submissions.
+                    Unavailable for now.
                   </p>
                 </div>
               )}

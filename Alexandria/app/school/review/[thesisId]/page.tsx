@@ -46,11 +46,11 @@ export default async function SchoolReviewDetailPage({
   if (submissionResult.error || !submissionResult.data) {
     return (
       <div className="flex flex-col gap-6 p-8">
-        <h1 className="text-2xl font-bold text-[var(--color-text)]">School Review Submission</h1>
+        <h1 className="text-2xl font-bold text-[var(--color-text)]">Review Submission</h1>
         <AdminDataState
           title="Submission unavailable"
           message={
-            submissionResult.error?.message ?? "The school submission could not be loaded for review."
+            submissionResult.error?.message ?? "The submission could not be loaded for review."
           }
         />
       </div>
