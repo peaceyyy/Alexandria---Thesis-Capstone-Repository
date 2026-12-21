@@ -1,10 +1,10 @@
 import type { ReactNode } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import AdminActivityPage from "@/app/admin/activity/page";
-import AdminDashboardPage from "@/app/admin/dashboard/page";
-import { AdminActivityView } from "@/app/admin/_components/admin-activity-view";
-import { AdminDashboardView } from "@/app/admin/_components/admin-dashboard-view";
+import AdminActivityPage from "@/app/(workspace)/admin/activity/page";
+import AdminDashboardPage from "@/app/(workspace)/admin/dashboard/page";
+import { AdminActivityView } from "@/app/(workspace)/admin/_components/admin-activity-view";
+import { AdminDashboardView } from "@/app/(workspace)/admin/_components/admin-dashboard-view";
 import { listAdminActivity } from "@/lib/services/admin-activity-service";
 import { getAdminDashboardSnapshot } from "@/lib/services/admin-dashboard-service";
 import { getCurrentUser } from "@/lib/services/auth-service";

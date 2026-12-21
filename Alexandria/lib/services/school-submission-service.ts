@@ -536,3 +536,28 @@ export async function listOwnSchoolSubmissions(): Promise<ServiceResult<SchoolSu
     return err(normalizeServiceError(error));
   }
 }
+
+/**
+ * Count the active user's flagged school-backed submissions for sidebar badges.
+ */
+export async function countFlaggedSchoolSubmissions(): Promise<ServiceResult<number>> {
+  try {
+    if (!(await isSchoolThesisUploadEnabled())) {
+      return err(makeError("NOT_FOUND", "School submissions are not enabled."));
+    }
+
+    const user = await requireSession();
+    const sql = getSchoolWritePool();
+
+    const [row] = await sql<{ count: number | string }[]>`
+      SELECT COUNT(*)::int AS count
+      FROM ${sql(getSchoolTableIdentifier("theses"))} AS t
+      WHERE t.submitted_by_user_id = ${user.id}
+        AND t.review_status = 'flagged'
+    `;
+
+    return ok(Number(row?.count ?? 0));
+  } catch (error) {
+    return err(normalizeServiceError(error));
+  }
+}

@@ -1,16 +1,12 @@
 import { Download, ExternalLink } from "lucide-react";
-import type { UserRole } from "@/lib/auth/auth-contract";
 import type { ThesisDetail } from "@/lib/services/types";
 import DetailsSidebar from "@/components/layout/details-sidebar";
 import { RecommendationsPreview } from "@/components/layout/recommendations-preview";
-import { WorkspaceSidebar } from "@/components/layout/workspace-sidebar";
 import { BackLink } from "@/components/ui/back-link";
 import { ResearchAreaChip } from "@/components/ui/research-area-chip";
 
 type ThesisDetailViewProps = {
   thesis: ThesisDetail;
-  role: UserRole | null;
-  profileName?: string | null;
   returnHref: string;
   isMySubmissionView?: boolean;
   isOwnSubmission?: boolean;
@@ -19,7 +15,6 @@ type ThesisDetailViewProps = {
     relatedTheses?: boolean;
   };
   relatedHrefBase?: string;
-  isSchoolUploadEnabled?: boolean;
 };
 
 function splitList(value: string | null) {
@@ -34,14 +29,11 @@ function splitList(value: string | null) {
 /** Shared thesis detail layout used by both Supabase and DCISM school routes. */
 export function ThesisDetailView({
   thesis,
-  role,
-  profileName,
   returnHref,
   isMySubmissionView = false,
   isOwnSubmission = false,
   availableSections,
   relatedHrefBase = "/theses",
-  isSchoolUploadEnabled = false,
 }: ThesisDetailViewProps) {
   const showLessons = availableSections?.lessonsLearned ?? true;
   const showRelated = availableSections?.relatedTheses ?? true;
@@ -55,25 +47,20 @@ export function ThesisDetailView({
       : null;
 
   return (
-    <main className="min-h-screen bg-[var(--color-bg)] text-[var(--color-text)] xl:h-screen xl:overflow-hidden">
-      <div
-        className={`grid grid-cols-1 xl:h-screen motion-safe:xl:transition-[grid-template-columns] motion-safe:xl:duration-200 ${
+    <div
+      className={`grid grid-cols-1 ${
+        showRightSidebar
+          ? "xl:h-full xl:min-h-0 xl:overflow-hidden xl:grid-cols-[minmax(0,1fr)_320px]"
+          : ""
+      }`}
+    >
+      <section
+        className={`px-4 pt-10 pb-8 sm:px-6 sm:pt-12 xl:p-8 ${
           showRightSidebar
-            ? "xl:grid-cols-[auto_minmax(0,1fr)_320px]"
-            : "xl:grid-cols-[auto_minmax(0,1fr)]"
+            ? "xl:overflow-y-auto xl:border-r xl:border-white/15 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            : ""
         }`}
       >
-        <WorkspaceSidebar
-          role={role}
-          profileName={profileName}
-          isSchoolUploadEnabled={isSchoolUploadEnabled}
-        />
-
-        <section
-          className={`px-4 pt-10 pb-8 sm:px-6 sm:pt-12 xl:overflow-y-auto xl:p-8 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
-            showRightSidebar ? "xl:border-r xl:border-white/15" : ""
-          }`}
-        >
           <BackLink
             href={returnHref}
             label="Back"
@@ -239,15 +226,14 @@ export function ThesisDetailView({
           </section>
         </section>
 
-        {showRightSidebar && (
-          <DetailsSidebar
-            thesis={thesis}
-            showLessons={showLessons}
-            showRelated={showRelated}
-            relatedHrefBase={relatedHrefBase}
-          />
-        )}
-      </div>
-    </main>
+      {showRightSidebar && (
+        <DetailsSidebar
+          thesis={thesis}
+          showLessons={showLessons}
+          showRelated={showRelated}
+          relatedHrefBase={relatedHrefBase}
+        />
+      )}
+    </div>
   );
 }

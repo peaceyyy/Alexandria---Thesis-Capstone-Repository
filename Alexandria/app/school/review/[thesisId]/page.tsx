@@ -1,6 +1,6 @@
 import { notFound, redirect } from "next/navigation";
-import { AdminDataState } from "@/app/admin/_components/admin-data-state";
-import { ReviewDetailClient } from "@/app/admin/review/[id]/review-detail-client";
+import { AdminDataState } from "@/app/(workspace)/admin/_components/admin-data-state";
+import { ReviewDetailClient } from "@/app/(workspace)/admin/review/[id]/review-detail-client";
 import { getCurrentUser } from "@/lib/services/auth-service";
 import {
   addSchoolReviewComment,

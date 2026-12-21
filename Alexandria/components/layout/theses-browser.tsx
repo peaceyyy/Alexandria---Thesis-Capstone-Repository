@@ -9,11 +9,9 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { WorkflowStatus } from "@/components/ui/workflow-status";
 import { ResearchAreaChip } from "@/components/ui/research-area-chip";
-import type { UserRole } from "@/lib/auth/auth-contract";
 import { RepositorySearchBar } from "@/components/layout/repository-search-bar";
 import { FilterBar } from "@/components/layout/filter-bar";
 import { getSubmissionStatusLabel, getSubmissionStatusValue, SubmissionStatusFilter } from "@/components/layout/submission-status-filter";
-import { WorkspaceSidebar } from "@/components/layout/workspace-sidebar";
 import { ResultUpdateProvider, useResultUpdate } from "@/components/layout/result-update-context";
 import { useLocalStorageValue } from "@/components/layout/use-local-storage-value";
 
@@ -26,12 +24,8 @@ type ThesesBrowserProps = {
   items: BrowseThesisItem[];
   pagination?: PaginationMeta | null;
   loadError?: string | null;
-  role: UserRole | null;
-  profileName: string | null;
   isMySubmissions: boolean;
   isSchoolBrowse?: boolean;
-  isSchoolUploadEnabled?: boolean;
-  flaggedSubmissionCount: number;
 };
 
 const VIEW_STORAGE_KEY = "alex:thesis-browser-view";
@@ -50,12 +44,8 @@ function ThesesBrowserInner({
   items,
   pagination = null,
   loadError = null,
-  role,
-  profileName,
   isMySubmissions,
   isSchoolBrowse = false,
-  isSchoolUploadEnabled = false,
-  flaggedSubmissionCount,
 }: ThesesBrowserProps) {
   const { navigate, isPending } = useResultUpdate();
   const pathname = usePathname();
@@ -115,15 +105,8 @@ function ThesesBrowserInner({
   };
 
   return (
-    <div className="grid min-h-screen grid-cols-1 xl:h-screen xl:grid-cols-[auto_minmax(0,1fr)] motion-safe:xl:transition-[grid-template-columns] motion-safe:xl:duration-200">
-      <WorkspaceSidebar
-        role={role}
-        profileName={profileName}
-        flaggedSubmissionCount={flaggedSubmissionCount}
-        isSchoolUploadEnabled={isSchoolUploadEnabled}
-      />
-
-      <section className="px-4 pt-10 pb-8 sm:px-6 sm:pt-12 xl:overflow-y-auto xl:p-8 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+    <>
+      <section className="px-4 pt-10 pb-8 sm:px-6 sm:pt-12 xl:p-8">
         <div className="w-full">
 
           {/* ── Control zone ────────────────────────────────── */}
@@ -144,7 +127,7 @@ function ThesesBrowserInner({
               <button
                 type="button"
                 onClick={() => setFiltersOpen(true)}
-                className="relative inline-flex min-h-9 items-center gap-2 rounded-md border border-[var(--color-separator)] bg-[var(--color-surface)] px-3 text-[13px] font-medium text-[var(--color-text-muted)] transition-colors hover:text-[var(--color-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-brand)]/40"
+                className="relative inline-flex min-h-9 items-center gap-2 rounded-md border border-[var(--color-separator)] bg-[var(--color-surface)] px-3 text-[13px] font-medium text-[var(--color-text-muted)] transition-colors duration-150 ease-[var(--ease-out)] motion-reduce:transition-none hover:text-[var(--color-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-brand)]/40"
               >
                 <SlidersHorizontal size={14} aria-hidden />
                 Filters
@@ -241,9 +224,9 @@ function ThesesBrowserInner({
             {isPending && (
               <div
                 aria-hidden
-                className="absolute left-1/2 top-4 z-10 -translate-x-1/2 inline-flex items-center gap-2 rounded-full border border-[var(--color-separator-mid)] bg-[var(--color-surface)]/95 px-3.5 py-1.5 text-[12px] font-medium text-[var(--color-text-muted)] shadow-sm motion-reduce:hidden"
+                className="absolute left-1/2 top-4 z-10 -translate-x-1/2 inline-flex items-center gap-2 rounded-full border border-[var(--color-separator-mid)] bg-[var(--color-surface)]/95 px-3.5 py-1.5 text-[12px] font-medium text-[var(--color-text-muted)] shadow-sm transition-[opacity,transform,scale] duration-150 ease-[var(--ease-out)] starting:opacity-0 motion-safe:starting:scale-[0.97] motion-reduce:transition-none"
               >
-                <Loader2 size={13} className="animate-spin text-[var(--color-brand)]" />
+                <Loader2 size={13} className="motion-safe:animate-spin text-[var(--color-brand)]" />
                 Updating results…
               </div>
             )}
@@ -348,7 +331,7 @@ function ThesesBrowserInner({
               );
 
               const card = viewMode === "comfortable" ? (
-                <article className="group flex h-full flex-col overflow-hidden rounded-xl border border-[var(--color-separator)] bg-[var(--color-text)]/[0.03] transition hover:-translate-y-0.5 hover:border-[var(--color-text)]/20 hover:bg-[var(--color-text)]/[0.04]">
+                <article className="group flex h-full flex-col overflow-hidden rounded-xl border border-[var(--color-separator)] bg-[var(--color-text)]/[0.03] transition-[translate,transform,border-color,background-color] duration-150 ease-[var(--ease-out)] motion-reduce:transition-none [@media(hover:hover)_and_(pointer:fine)]:hover:-translate-y-0.5 hover:border-[var(--color-text)]/20 hover:bg-[var(--color-text)]/[0.04]">
                   {/* Thumbnail */}
                   <div className="flex-shrink-0 overflow-hidden border-b border-[var(--color-separator)]">
                     {/* Branded placeholder shown until real thumbnail is available */}
@@ -388,7 +371,7 @@ function ThesesBrowserInner({
                   </div>
                 </article>
               ) : (
-                <article className="group px-3 py-4 transition-colors hover:bg-[var(--color-text)]/[0.025]">
+                <article className="group px-3 py-4 transition-colors duration-150 ease-[var(--ease-out)] motion-reduce:transition-none hover:bg-[var(--color-text)]/[0.025]">
                   <div className="flex items-start gap-3">
                     <div className="min-w-0 flex-1">
                       <div className="flex items-start justify-between gap-2">
@@ -485,7 +468,8 @@ function ThesesBrowserInner({
 
       <Dialog open={filtersOpen && !isMySubmissions} onOpenChange={setFiltersOpen}>
         <DialogContent
-          className="!left-1/2 !top-auto !bottom-0 w-full max-w-none !translate-x-1/2 !translate-y-0 gap-0 rounded-t-xl border border-[var(--color-separator)] bg-[var(--color-bg)] p-5 text-[var(--color-text)] sm:hidden"
+          variant="sheet-bottom"
+          className="overflow-y-auto border-[var(--color-separator)] bg-[var(--color-bg)] p-5 text-[var(--color-text)] sm:hidden"
         >
           <div className="mb-4 flex items-center justify-between">
             <h2 className="text-sm font-semibold">Filters</h2>
@@ -496,7 +480,7 @@ function ThesesBrowserInner({
           <FilterBar className="items-start" />
         </DialogContent>
       </Dialog>
-    </div>
+    </>
   );
 }
 
