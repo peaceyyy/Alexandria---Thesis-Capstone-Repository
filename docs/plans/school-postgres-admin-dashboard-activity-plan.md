@@ -4,7 +4,7 @@
 > **Plan Status: READY** — Decisions 1–3 resolved (1A, 2A, 3.1A, 3.2C1, 3.3A, plus Phase 1 scratch indexes). Implementing Phases 1–3; verification remains pending human approval.
 
 **Target Feature:** `/admin/dashboard`, `/admin/activity`, `Alexandria/lib/services/admin-dashboard-service.ts`, `Alexandria/lib/services/admin-activity-service.ts`, and related school queue links  
-**Related Docs:** [School Review Role and Approval Policy](../decisions/school-review-role-and-approval-policy.md) · [School Postgres Data Migration Plan](school-postgres-data-migration-plan.md) · [User & Role Management Plan](school-postgres-user-management-plan.md)
+**Related Docs:** [School Review Role and Approval Policy](../decisions/school-review-role-and-approval-policy.md) · [School Postgres Data Migration Plan](../reports/2026-12-02-school-postgres-data-migration-plan.md) · [User & Role Management Plan](../reports/2026-12-14-deferred-school-postgres-user-management-plan.md)
 
 ---
 
@@ -99,7 +99,7 @@ Unlike `/school/review`, `/admin/dashboard` and `/admin/activity` currently **al
 
 ### Phase 1 — Optional Scratch Index & Service Layer (`Alexandria/lib/services/`)
 - [x] *(Optional additive SQL)* Add `docs/sql/school-postgres/add-scratch-dashboard-indexes.sql` creating `thesis_audits_updated_id_idx (updated_at DESC, id DESC)` and `theses_status_created_idx (review_status, created_at DESC, id DESC)`.
-- [x] Add `school-admin-dashboard-service.ts` (`getSchoolAdminDashboardSnapshot`) and `school-admin-activity-service.ts` (`listSchoolAdminActivity`), mirroring `AdminDashboardSnapshot` and `listAdminActivity` contracts, reusing `loadSupabaseUserNames()` via `school-user-names.ts` (and later joining local `users` once [User & Role Management Plan](school-postgres-user-management-plan.md) lands).
+- [x] Add `school-admin-dashboard-service.ts` (`getSchoolAdminDashboardSnapshot`) and `school-admin-activity-service.ts` (`listSchoolAdminActivity`), mirroring `AdminDashboardSnapshot` and `listAdminActivity` contracts, reusing `loadSupabaseUserNames()` via `school-user-names.ts` (and later joining local `users` once [User & Role Management Plan](../reports/2026-12-14-deferred-school-postgres-user-management-plan.md) lands).
 - [x] Reuse existing `listSchoolReviewSubmissions()` in `school-review-service.ts` for `/admin/dashboard` queue results and extend it with `searchScope: "adviser"`.
 
 ### Phase 2 — Route & Component Wiring (`Alexandria/app/admin/`)

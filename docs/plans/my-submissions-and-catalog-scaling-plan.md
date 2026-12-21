@@ -7,7 +7,7 @@
 
 Make My Submissions more useful without reintroducing public-repository facets that its backend does not support, then add sorting and pagination only when repository growth justifies them.
 
-**Confirmed status set:** `All`, `Under review`, `Needs revision`, and `Published`.
+**Status labels:** All, Under review, Needs revision, and Accepted on staging (Published in the legacy interface). See the [glossary](../glossary.md) for the current meaning of acceptance and public release.
 
 `Trashed` remains an administrative removal state and is deliberately absent from My Submissions. It is not the same as `Flagged`, which is the member-facing revise-and-resubmit workflow. Exposing trashed records would require a separate, intentional owner-notification and support/recovery design.
 
@@ -19,13 +19,15 @@ Make My Submissions more useful without reintroducing public-repository facets t
 - [x] Update My Submissions result/empty-state copy so it distinguishes an empty account from an unmatched status, search, or combination. → Verification is pending human review.
 - [x] Update the discovery audit and design guide with the owner-scope filter contract. → Verification is pending human review.
 
-## Catalog-growth gate — intentionally deferred
+## Catalog-growth gate — original July 2026 proposal
+
+The following items describe the original growth assumptions. Reconcile them with the current paginated public browse contract and actual My Submissions behavior before starting further scaling work.
 
 Do not add a sort selector or pagination UI in the status-filter change. The current public query service is already paged, while the screen deliberately requests up to 100 results and My Submissions loads the owner’s full active list.
 
 Start the catalog-scaling work when either condition is true:
 
-- Published results can exceed 100 records; or
+- Visibility-eligible results can exceed the useful list size; or
 - a real review finds loading, scrolling, or result scanning uncomfortable at the current list size.
 
 When the gate is met:

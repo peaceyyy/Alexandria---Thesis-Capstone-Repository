@@ -6,7 +6,7 @@ Audience: Frontend implementation planner
 Related docs:
 
 - `docs/handoffs/2026-07-08-moderator-review-lifecycle.md`
-- `docs/DESIGN.md`
+- `docs/design-guide.md`
 - `docs/api-contracts.md`
 - `docs/backend-readiness-plan.md`
 
@@ -283,7 +283,7 @@ Accessibility requirements:
 
 ## Visual Rules
 
-Follow `docs/DESIGN.md` as the visual source of truth.
+Follow `docs/design-guide.md` as the visual source of truth.
 
 - Use dark charcoal surfaces based on `#14181C`.
 - Use Inter for functional UI.
@@ -326,5 +326,5 @@ The frontend implementation plan should be considered complete when it covers:
 - Audit timeline display.
 - PDF feedback MVP boundary.
 - Role-specific permissions in the UI.
-- Design alignment with `docs/DESIGN.md`.
+- Design alignment with `docs/design-guide.md`.
 - Human review gate before verification.

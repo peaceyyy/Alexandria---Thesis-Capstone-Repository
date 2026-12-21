@@ -165,7 +165,7 @@ Use the existing member-facing labels where they already map to canonical status
 - `Alexandria/app/(auth)/_components/sign-up-form.tsx`
 - existing auth field/component styles
 - the first member upload/onboarding surface, if the copy needs a follow-up reminder
-- `docs/DESIGN.md` only if a reusable disclosure pattern needs to be recorded
+- `docs/design-guide.md` only if a reusable disclosure pattern needs to be recorded
 
 **Work**
 
@@ -182,7 +182,7 @@ Use the existing member-facing labels where they already map to canonical status
 
 ## UI and accessibility constraints
 
-- Preserve Alexandria’s existing design tokens and canonical status-chip meanings in `docs/DESIGN.md`; do not introduce a competing status color system.
+- Preserve Alexandria’s existing design tokens and canonical status-chip meanings in `docs/design-guide.md`; do not introduce a competing status color system.
 - Every intake option needs a visible label, a focus indicator, a 44px-or-larger practical target, and outcome text adjacent to the control.
 - Integrity messages must contain the state and recovery path in text. Color/iconography may reinforce, but cannot be the sole signal.
 - Loading and mutation states must prevent duplicate submission and explain the active operation.

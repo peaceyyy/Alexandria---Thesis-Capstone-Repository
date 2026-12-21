@@ -89,7 +89,7 @@ These results come from the owner's Adminer screenshots and readback on 2026-12-
 | Transactional DDL and writes | `BEGIN`, both table creations, both inserts, and `ROLLBACK` each succeeded. The sample used `uuid`, `jsonb`, a primary key, and a foreign key with a valid reference. |
 | Read-only postflight | `sample_table_gone = t` and `sample_file_table_gone = t`. The rollback left neither probe table in `public`. |
 
-The probe covered the database login and a valid relational insert. On 2026-12-02, the owner also confirmed that Bun 1.4.2 on the school host returned `ok: 1` from PostgreSQL 17.12 at `localhost:5432`. The scratch catalog had no public relations and the owner could create a separate schema. An invalid foreign key insert, persistent app hosting, role authorization, and private file delivery remain untested. See the [connection and import preflight](../plans/school-postgres-connection-and-import-preflight.md) for the first scratch schema and fixture proposal.
+The probe covered the database login and a valid relational insert. On 2026-12-02, the owner also confirmed that Bun 1.4.2 on the school host returned `ok: 1` from PostgreSQL 17.12 at `localhost:5432`. The scratch catalog had no public relations and the owner could create a separate schema. An invalid foreign key insert, persistent app hosting, role authorization, and private file delivery remain untested. See the [connection and import preflight](2026-12-02-school-postgres-connection-and-import-preflight.md) for the first scratch schema and fixture proposal.
 
 ## Required behavior on any target
 
@@ -127,4 +127,4 @@ Use the existing Supabase project as the behavior reference. If a hosted Supabas
 - New WIP requests fail after sign-out or deactivation. A previously issued signed URL can work until its deployed TTL expires.
 - WIP submission and correction preserve progress, approval date and document links. Filters, related discovery, ordering, totals and pages reflect only the viewer's permitted records.
 
-See the [Repository access and progress policy](../decisions/repository-access-and-progress-policy.md) and [School hosting and backend transition plan](../plans/school-hosting-and-backend-transition-plan.md).
+See the [Repository access and progress policy](../decisions/repository-access-and-progress-policy.md) and [School hosting and backend transition plan](2026-10-05-school-hosting-and-backend-transition-plan.md).

@@ -11,7 +11,7 @@
 These two tasks were explicitly deferred during the September 2026 sidebar polish session. All higher-priority items from the vibe critique report (P0-1 through P1-5) are either implemented or actively being addressed. P1-6 and P1-7 are **documentation and planning tasks** — no code is written until the inventory identifies a real gap.
 
 The critique report that defines these tasks lives at:  
-`docs/reports/ui-vibe-critique-report.md`
+`docs/reports/2026-07-28-ui-ux-audit.md`
 
 ---
 
@@ -40,7 +40,7 @@ The critique report that defines these tasks lives at:
 - `/login` / `/register`
 - Admin routes (if in scope)
 
-**Output location**: `docs/references/state-inventory.md`
+**Output location**: `docs/reports/2026-09-20-route-state-inventory.md`
 
 **Rule**: Only flag states that have *no* implemented handling. Do not re-audit already-polished states from the closed findings section of the critique report.
 
@@ -60,14 +60,14 @@ The critique report that defines these tasks lives at:
 - For each family: find 3+ instances, note visual/behavior differences, agree a contract, document genuine exceptions.
 - Do not introduce a new visual language or a universal component with page-name variants.
 
-**Output location**: `docs/references/component-unification.md`
+**Output location**: `docs/reports/2026-09-20-component-unification-audit.md`
 
 ---
 
 ## Files and Artifacts
 
-- `docs/reports/ui-vibe-critique-report.md` — source backlog and design rules
-- `docs/DESIGN.md` — token and component contracts to reference during sweep
+- `docs/reports/2026-07-28-ui-ux-audit.md` — source backlog and design rules
+- `docs/design-guide.md` — token and component contracts to reference during sweep
 
 ---
 
@@ -102,4 +102,4 @@ The critique report that defines these tasks lives at:
 
 ## First Move For Next Agent
 
-Read `docs/reports/ui-vibe-critique-report.md` §P1-6 and §P1-7, then list all route files under `Alexandria/app/` before touching any code. Use that list to scaffold the state matrix rows before filling in any cells.
+Read `docs/reports/2026-07-28-ui-ux-audit.md` §P1-6 and §P1-7, then list all route files under `Alexandria/app/` before touching any code. Use that list to scaffold the state matrix rows before filling in any cells.

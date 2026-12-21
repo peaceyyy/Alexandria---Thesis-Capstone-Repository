@@ -22,10 +22,10 @@
 
 Do **not** reinvent deployment procedures or ad-hoc SQL. Read these existing repository docs first:
 
-- **Staging Server & Supervisor Layout:** [dcism-staging-deployment-runbook.md](../plans/dcism-staging-deployment-runbook.md) — documents `ver.dcism.org` (`port 22072`, user `s24103175`), Bun supervisor command, `127.0.0.1:20348`, `.env.local` layout, and safe PID restart steps.
-- **Pilot Release Routing (Directly Relevant):** [dcism-release-routing.md](../plans/dcism-pilot/dcism-release-routing.md) & [dcism-pilot/README.md](../plans/dcism-pilot/README.md) — covers separating staging vs. pilot/production routing and retiring hardcoded staging assumptions.
-- **Earlier Production Cutover Runbook:** [dcism-production-cutover-runbook.md](../plans/dcism-production-cutover-runbook.md) — *(Note: this earlier 2026-12-05 runbook assumed `DCISM_POSTGRES_BROWSE_ENABLED=false` with thesis data on Supabase; update/supersede the backend-flag section for DCISM PostgreSQL production.)*
-- **Hosting & Postgres Migration Plans:** [school-hosting-and-backend-transition-plan.md](../plans/school-hosting-and-backend-transition-plan.md), [school-postgres-data-migration-plan.md](../plans/school-postgres-data-migration-plan.md), [school-postgres-connection-and-import-preflight.md](../plans/school-postgres-connection-and-import-preflight.md), and [local-dev-dcism-postgres-tunnel-plan.md](../plans/local-dev-dcism-postgres-tunnel-plan.md).
+- **Staging Server & Supervisor Layout:** [dcism-staging-deployment-runbook.md](../guides/dcism-staging-deployment-runbook.md) — documents `ver.dcism.org` (`port 22072`, user `s24103175`), Bun supervisor command, `127.0.0.1:20348`, `.env.local` layout, and safe PID restart steps.
+- **Pilot Release Routing (Directly Relevant):** [DCISM pilot release routing](../plans/dcism-pilot-plan.md#prepare-the-dcism-release-path) and [pilot overview](../plans/dcism-pilot-plan.md#dcism-pilot-plan) — covers separating staging vs. pilot/production routing and retiring hardcoded staging assumptions.
+- **Production runbook:** [DCISM production cutover](../guides/dcism-production-cutover-runbook.md). The 2026-12-05 plan discussed in this handoff was superseded by the 2026-12-21 runbook.
+- **Hosting & Postgres Migration Plans:** [school-hosting-and-backend-transition-plan.md](../reports/2026-10-05-school-hosting-and-backend-transition-plan.md), [school-postgres-data-migration-plan.md](../reports/2026-12-02-school-postgres-data-migration-plan.md), [school-postgres-connection-and-import-preflight.md](../reports/2026-12-02-school-postgres-connection-and-import-preflight.md), and [local-dev-dcism-postgres-tunnel-plan.md](../reports/2026-12-07-local-dev-postgres-tunnel-plan.md).
 - **SQL Ledger & Existing Scratch Chain:**
   - Ledger: [docs/sql/README.md](../sql/README.md)
   - Schema & feature migrations currently targeting `alexandria_scratch`:
@@ -39,7 +39,7 @@ Do **not** reinvent deployment procedures or ad-hoc SQL. Read these existing rep
     - [grant-scratch-thesis-files-browse.sql](../sql/school-postgres/grant-scratch-thesis-files-browse.sql)
     - [grant-scratch-upload-login.sql](../sql/school-postgres/grant-scratch-upload-login.sql)
     - [grant-scratch-review-write.sql](../sql/school-postgres/grant-scratch-review-write.sql)
-  - Preflight & Postflight Checks: all scripts under `docs/sql/checks/school-postgres/preflight/` and `docs/sql/checks/school-postgres/postflight/`. *(Keep `profile_links` ungranted/unused per [user-management-ownership-and-migration-audit.md](../decisions/user-management-ownership-and-migration-audit.md).)*
+  - Preflight & Postflight Checks: all scripts under `docs/sql/checks/school-postgres/preflight/` and `docs/sql/checks/school-postgres/postflight/`. *(Keep `profile_links` ungranted/unused per [user-management-ownership-and-migration-audit.md](../decisions/user-management-ownership.md).)*
 
 ---
 
@@ -64,7 +64,7 @@ All school PostgreSQL queries hardcode `alexandria_scratch.<table_name>`:
 - **Fix:** Centralize schema resolution in [school-postgres-config.ts](../../Alexandria/lib/services/school-postgres-config.ts) with strict identifier validation (e.g., allowlist or `/^[a-z_][a-z0-9_]*$/` check before using `sql(schema)` or qualified table helpers) so staging can run `alexandria_scratch` while production runs a dedicated production schema (e.g., `alexandria` or `alexandria_prod`) from the same codebase.
 
 ### C. Check Legacy Supabase Thesis Paths
-- Review [legacy-thesis-access.md](../plans/dcism-pilot/legacy-thesis-access.md) to ensure production users cannot accidentally fall back to stale Supabase thesis tables when `DCISM_POSTGRES_BROWSE_ENABLED=true`.
+- Review [legacy thesis access work](../plans/dcism-pilot-plan.md#close-old-thesis-access-paths) to ensure production users cannot accidentally fall back to stale Supabase thesis tables when `DCISM_POSTGRES_BROWSE_ENABLED=true`.
 
 ---
 
@@ -94,4 +94,4 @@ All school PostgreSQL queries hardcode `alexandria_scratch.<table_name>`:
 
 - **Always follow BALAI OS rules:** Do **not** run terminal/PowerShell commands without `bypass:` / explicit user approval, and stop for human review before running `typecheck`, `lint`, `vitest`, or `build` after code changes (`Human review approved; run verification.`).
 - **Never commit or print secrets** (`.env.local`, DB passwords, `SUPABASE_SERVICE_ROLE_KEY`).
-- **First Move for Next Agent:** Read [dcism-staging-deployment-runbook.md](../plans/dcism-staging-deployment-runbook.md), [dcism-release-routing.md](../plans/dcism-pilot/dcism-release-routing.md), and [school-postgres-config.ts](../../Alexandria/lib/services/school-postgres-config.ts), then align with the user on the target production hostname, schema name, and DB role naming before editing code or drafting production SQL.
+- **First Move for Next Agent:** Read [dcism-staging-deployment-runbook.md](../guides/dcism-staging-deployment-runbook.md), [dcism-release-routing.md](../plans/dcism-pilot-plan.md#prepare-the-dcism-release-path), and [school-postgres-config.ts](../../Alexandria/lib/services/school-postgres-config.ts), then align with the user on the target production hostname, schema name, and DB role naming before editing code or drafting production SQL.

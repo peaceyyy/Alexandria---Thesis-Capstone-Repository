@@ -1,6 +1,8 @@
 # Repository Access and Progress Policy
 
-**Status:** Approved product direction; implementation and live schema changes are deferred.
+**Status:** Updated for the `study-public-release` model on DCISM staging (`alexandria_scratch`). Production (`alexandria_prod_db`) and legacy Supabase remain on the prior contract until their own reviewed migrations and cutovers.
+
+See the [glossary](../glossary.md) for the agreed display vocabulary and metadata terms.
 
 ## Purpose
 
@@ -15,6 +17,7 @@ by topic tags.
 | Study type | Academic work category | `thesis` or `capstone` |
 | Project progress | Academic completion | `in_progress` or `completed` |
 | Review status | Staff workflow | `for_review`, `flagged`, `accepted`, or `trashed` |
+| Public release | Staff-approved public visibility on staging | Paired `public_released_at` and `public_released_by` |
 
 The user-facing label for `project_progress` is **Progress**. Do not call it
 paper status: a capstone is not necessarily a paper, and status is already used
@@ -24,43 +27,68 @@ for the review workflow.
 
 ### Work in progress
 
-A Work in progress record represents a Thesis 1-passed project. Its proposal
-and methodology document may be available; results, analysis, and conclusion
-are still in progress.
+A Work in progress record represents a Thesis 1- or Capstone 1-passed project.
+Its proposal and methodology document may be available; results, analysis, and
+conclusion are still in progress.
 
 - `proposal_approved_on` is required.
 - A WIP PDF is allowed and expected when a document is available.
-- Publication link, publication date, and conference are not required.
+- Final defense date, conference presentation date, publication link,
+  publication date, conference, and deployment link are not required and are
+  cleared on save under the `study-public-release` model.
 - One optional uploaded cover image is supported by the current media model.
 
 ### Completed
 
-A Completed record represents work that has been publicly presented or formally
-published.
+Under the `study-public-release` model (active on staging `alexandria_scratch`),
+a **Completed** record represents work that has passed its final departmental
+defense (Thesis 2 or Capstone 2). Academic completion is separate from public
+release:
 
 - Final PDF is required.
-- `proposal_approved_on`, `publication_date`, `publication_link`, and
-  `conference` are required.
-- A moderator or administrator verifies the publication venue and link before
-  confirming completion.
+- `proposal_approved_on` and `completed_on` (Final Defense Date) are required.
+- `conference`, `conference_presented_on`, `publication_date`,
+  `publication_link`, and `deployment_link` are optional when saving a
+  Completed record for University-only access.
+- Staff separately verify **Public** release requirements:
+  - **Thesis:** nonempty `conference` and actual past `conference_presented_on`
+    date (journal `publication_date` and `publication_link` remain optional).
+  - **Capstone:** human verification of the actual deployment after the final
+    defense (`deployment_link` documents it when available; conference fields
+    are cleared and not used).
+  - Both require staff confirmation that the primary PDF may be shared
+    publicly.
+
+> **Production & legacy Supabase note:** While `isSchoolPublicReleaseEnabled()`
+> is `false` (on `alexandria_prod_db` and legacy Supabase), Completed still
+> follows the previous contract requiring `proposal_approved_on`,
+> `publication_date`, `publication_link`, and `conference`, and accepted
+> Completed records are visible to guests immediately.
 
 ## Access policy
 
-| Viewer | Work in progress | Completed and accepted |
-| --- | --- | --- |
-| Guest | No access | Public record page and public PDF |
-| Approved DCISM community account | Browse and open available WIP documents | Public-record access plus community features |
-| Submitter and staff | Own/review material allowed by role | Review and administration actions allowed by role |
+| Viewer | Work in progress (accepted) | Completed, accepted, not yet released | Completed, accepted, and Public |
+| --- | --- | --- | --- |
+| Guest | No access | No access (staging `study-public-release`) | Public record page and public PDF |
+| Approved, active USC account | Browse and open available WIP documents | Browse and open University-only completed documents | Public-record access plus community features |
+| Submitter and staff | Own/review material allowed by role | Review and administration actions allowed by role | Review and administration actions allowed by role |
 
-The department's approved community roster decides who may receive an active
+Accepted records with unverified academic progress (`project_progress IS NULL`)
+are held back as **Progress unverified** and excluded from general browse until
+staff set a valid progress value.
+
+> **Legacy transition note:** On environments where `isSchoolPublicReleaseEnabled()`
+> is `false`, accepted Completed records collapse into the Public column until
+> that environment completes its reviewed `study-public-release` migration.
+
+**University only** describes access for approved, active, signed-in USC accounts. The department's approved roster decides who may receive an active
 account. The first roster may be based on current USC student accounts. Alumni
 access is an explicit future account-administration process; it must not rely
 solely on a current `usc.edu.ph` email address.
 
 Before a completed record is made public, the submitter and staff must address
 any journal, conference, co-author, adviser, or other publication-rights concern.
-Alexandria records that the link and venue were reviewed; it cannot itself
-determine third-party copyright rights.
+Staff confirm the primary final PDF may be shared publicly and record the evidence reviewed. Public release may be withdrawn by authorized staff. Release-critical edits, PDF replacement or a change out of accepted review invalidate the existing release. The [school review policy](school-review-role-and-approval-policy.md) defines the staff actions.
 
 ## Media and future hosting
 
@@ -80,5 +108,5 @@ mapping before traffic is switched.
 - The staff-only onboarding/template experience is designed in its own task.
 - The method for issuing alumni accounts is a separate account-administration
   decision.
-- No schema, RLS, Storage, or application-code change is authorized by this
-  document alone.
+- Production (`alexandria_prod_db`) and legacy Supabase schema migrations and
+  cutovers require separate approvals outside this policy document.

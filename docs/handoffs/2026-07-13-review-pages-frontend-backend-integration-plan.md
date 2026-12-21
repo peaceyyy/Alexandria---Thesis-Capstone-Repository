@@ -7,7 +7,7 @@ Related docs:
 
 - `docs/handoffs/2026-07-09-review-feedback-functionality.md`
 - `docs/handoffs/2026-07-08-moderator-review-lifecycle.md`
-- `docs/DESIGN.md`
+- `docs/design-guide.md`
 - `docs/api-contracts.md`
 - `docs/backend-readiness-plan.md`
 
