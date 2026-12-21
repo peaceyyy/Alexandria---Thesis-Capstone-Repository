@@ -39,7 +39,6 @@ type UserManagementViewProps = {
   pagination: PaginationMeta;
   role: UserRole;
   roleCounts: UserRoleCounts;
-  viewerName: string;
   emailDeliveryEnabled?: boolean;
 };
 
@@ -58,7 +57,6 @@ export function UserManagementView({
   pagination,
   role,
   roleCounts,
-  viewerName,
   emailDeliveryEnabled = false,
 }: UserManagementViewProps) {
   const router = useRouter();
@@ -277,14 +275,12 @@ export function UserManagementView({
     : [...accountColumns, actionColumn];
 
   return (
-    <div className="flex flex-col gap-6 p-8">
-      <h1 className="text-2xl font-bold text-[var(--color-text)]">
-        Good day, <span className="text-[var(--color-brand-bright)]">{viewerName}</span>!
-      </h1>
-
-      <div>
-        <h2 className="text-lg font-bold text-[var(--color-text)]">User Management</h2>
-        <p className="mt-1 text-sm text-[var(--color-text-muted)] opacity-70">
+    <div className="flex flex-col gap-6 px-4 pt-10 pb-8 sm:px-6 sm:pt-12 xl:p-8">
+      <div className="border-b border-[var(--color-separator)] pb-6">
+        <h1 className="text-xl font-extrabold tracking-tight text-[var(--color-text)]">
+          User Management
+        </h1>
+        <p className="mt-1 max-w-2xl text-sm text-[var(--color-text-muted)]">
           View accounts by role and manage member or moderator access.
         </p>
       </div>

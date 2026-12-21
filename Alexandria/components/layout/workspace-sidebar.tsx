@@ -153,11 +153,11 @@ function SidebarContent({
             href="/school/review"
             className={cn(styles.workspaceAction, schoolReviewActive && styles.workspaceActionActive)}
             aria-current={schoolReviewActive ? "page" : undefined}
-            title={isCollapsed ? "Review queue" : undefined}
+            title={isCollapsed ? "All Submissions" : undefined}
             onClick={onNavigate}
           >
             <ClipboardList size={15} aria-hidden />
-            <span className={styles.workspaceLabel}>Review queue</span>
+            <span className={styles.workspaceLabel}>All Submissions</span>
           </Link>
         )}
       </nav>

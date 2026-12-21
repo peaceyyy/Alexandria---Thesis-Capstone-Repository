@@ -70,7 +70,7 @@ export function ThesisDetailView({
         />
 
         <section
-          className={`px-4 py-5 sm:px-6 xl:overflow-y-auto xl:px-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
+          className={`px-4 pt-10 pb-8 sm:px-6 sm:pt-12 xl:overflow-y-auto xl:p-8 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
             showRightSidebar ? "xl:border-r xl:border-white/15" : ""
           }`}
         >

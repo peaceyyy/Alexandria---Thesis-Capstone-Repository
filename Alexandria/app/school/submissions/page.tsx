@@ -57,41 +57,49 @@ export default async function SchoolSubmissionsPage() {
           isSchoolUploadEnabled
         />
 
-        <section className="px-4 pt-10 pb-8 sm:px-6 sm:pt-14 xl:overflow-y-auto xl:px-8 xl:pt-16">
-          <div className="mx-auto w-full max-w-4xl">
-            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--color-separator)] pb-4">
-              <div>
+        <section className="px-4 pt-10 pb-8 sm:px-6 sm:pt-12 xl:overflow-y-auto xl:p-8">
+          <div className="w-full">
+            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--color-separator)] pb-6">
+              <div className="min-w-0 flex-1">
                 <h1 className="text-xl font-extrabold tracking-tight text-[var(--color-text)]">
                   My Submissions
                 </h1>
-                <p className="mt-1 text-sm text-[var(--color-text-muted)]">
+                <p className="mt-1 max-w-2xl text-sm text-[var(--color-text-muted)]">
                   Moderators review each submission and may leave comments if revisions are needed. Check back here for status updates and feedback.
                 </p>
               </div>
               <Link
                 href="/school/upload"
-                className="inline-flex h-9 items-center gap-2 rounded-md bg-[var(--color-brand)] px-4 text-sm font-semibold text-white transition-colors hover:bg-[var(--color-brand-bright)]"
+                className="inline-flex h-9 shrink-0 items-center gap-2 rounded-md bg-[var(--color-brand)] px-4 text-sm font-semibold text-white transition-colors hover:bg-[var(--color-brand-bright)]"
               >
                 <Plus size={15} aria-hidden />
-                Contribute
+                Submit a thesis
               </Link>
             </div>
 
-            <div className="mt-5 grid gap-3 rounded-xl border border-[var(--color-separator)] bg-[var(--color-surface-alt)]/50 p-4 text-xs sm:grid-cols-2">
-              <div>
-                <p className="font-semibold text-[var(--color-text)]">
-                  Published / Completed
-                </p>
-                <p className="mt-0.5 text-[var(--color-text-muted)]">
-                  Papers already published or presented at a conference. Visible to everyone, including guests, once approved.
+            <div className="mt-6 space-y-2.5 text-xs">
+              <div className="flex items-start gap-2.5">
+                <span
+                  className="mt-[0.42rem] h-2 w-2 shrink-0 rounded-full bg-[var(--color-success)]"
+                  aria-hidden
+                />
+                <p className="leading-relaxed text-[var(--color-text-muted)]">
+                  <strong className="font-semibold text-[var(--color-text)]">
+                    Published / Completed
+                  </strong>{" "}
+                  — Papers already published or presented at a conference. Visible to everyone, including guests, once approved.
                 </p>
               </div>
-              <div>
-                <p className="font-semibold text-[var(--color-text)]">
-                  Work in progress
-                </p>
-                <p className="mt-0.5 text-[var(--color-text-muted)]">
-                  Approved proposals (such as Thesis 1) not yet published or presented. Visible only to signed-in USC members once approved.
+              <div className="flex items-start gap-2.5">
+                <span
+                  className="mt-[0.42rem] h-2 w-2 shrink-0 rounded-full bg-[var(--color-chip-yellow-text)]"
+                  aria-hidden
+                />
+                <p className="leading-relaxed text-[var(--color-text-muted)]">
+                  <strong className="font-semibold text-[var(--color-text)]">
+                    Work in progress
+                  </strong>{" "}
+                  — Approved proposals (such as Thesis 1) not yet published or presented. Visible only to signed-in USC members once approved.
                 </p>
               </div>
             </div>
@@ -99,12 +107,12 @@ export default async function SchoolSubmissionsPage() {
             {submissionsResult.error ? (
               <div
                 role="alert"
-                className="mt-6 rounded-xl border border-[var(--color-separator)] bg-[var(--color-surface-alt)] p-6 text-sm text-[var(--color-text-muted)]"
+                className="mt-8 rounded-xl border border-[var(--color-separator)] bg-[var(--color-surface-alt)] p-6 text-sm text-[var(--color-text-muted)]"
               >
                 {submissionsResult.error.message}
               </div>
             ) : items.length === 0 ? (
-              <div className="mt-6 flex flex-col items-center justify-center rounded-xl border border-[var(--color-separator)] bg-[var(--color-surface-alt)]/50 p-10 text-center">
+              <div className="mt-8 flex flex-col items-center justify-center rounded-xl border border-dashed border-[var(--color-separator-mid)] px-6 py-14 text-center">
                 <FileText size={32} className="mb-3 text-[var(--color-text-muted)]/60" aria-hidden />
                 <h2 className="text-base font-semibold text-[var(--color-text)]">
                   No submissions yet
@@ -114,7 +122,7 @@ export default async function SchoolSubmissionsPage() {
                 </p>
               </div>
             ) : (
-              <div className="mt-6 divide-y divide-[var(--color-separator)] rounded-xl border border-[var(--color-separator)] bg-[var(--color-surface)]">
+              <div className="mt-8 divide-y divide-[var(--color-separator)] rounded-xl border border-[var(--color-separator)] bg-[var(--color-surface)]">
                 {items.map((item) => {
                   const submittedAt = formatSubmissionTimestamp(item.createdAt);
                   const authorsText = item.authors.join(" • ");

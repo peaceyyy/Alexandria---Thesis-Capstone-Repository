@@ -52,8 +52,8 @@ export default async function UsersPage({
     || !countsResult.data
   ) {
     return (
-      <div className="flex flex-col gap-6 p-8">
-        <h1 className="text-2xl font-bold text-[var(--color-text)]">User Management</h1>
+      <div className="flex flex-col gap-6 px-4 pt-10 pb-8 sm:px-6 sm:pt-12 xl:p-8">
+        <h1 className="text-xl font-extrabold tracking-tight text-[var(--color-text)]">User Management</h1>
         <AdminDataState
           title="Accounts unavailable"
           message={
@@ -69,7 +69,6 @@ export default async function UsersPage({
 
   return (
     <UserManagementView
-      viewerName={viewerResult.data.profile_name}
       role={role}
       roleCounts={countsResult.data}
       pagination={usersResult.meta}

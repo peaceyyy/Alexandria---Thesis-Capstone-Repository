@@ -123,8 +123,8 @@ function ThesesBrowserInner({
         isSchoolUploadEnabled={isSchoolUploadEnabled}
       />
 
-      <section className="px-4 pt-10 pb-8 sm:px-6 sm:pt-14 xl:overflow-y-auto xl:pl-8 xl:pr-4 xl:pt-16 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        <div className="mx-auto w-full max-w-5xl">
+      <section className="px-4 pt-10 pb-8 sm:px-6 sm:pt-12 xl:overflow-y-auto xl:p-8 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <div className="w-full">
 
           {/* ── Control zone ────────────────────────────────── */}
           <div className="pb-4">

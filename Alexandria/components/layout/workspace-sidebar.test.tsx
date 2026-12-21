@@ -27,10 +27,10 @@ describe("WorkspaceSidebar", () => {
     expect(screen.queryByRole("link", { name: /user management/i })).not.toBeInTheDocument();
   });
 
-  it("shows Dashboard and Review queue for moderators without User Management or Presentation demo", () => {
+  it("shows Dashboard and All Submissions for moderators without User Management or Presentation demo", () => {
     render(<WorkspaceSidebar role="moderator" profileName="Mod" isSchoolUploadEnabled />);
 
-    expect(screen.getByRole("link", { name: /review queue/i })).toHaveAttribute("href", "/school/review");
+    expect(screen.getByRole("link", { name: /all submissions/i })).toHaveAttribute("href", "/school/review");
     expect(screen.getByRole("link", { name: /^dashboard$/i })).toHaveAttribute("href", "/admin/dashboard");
     expect(screen.queryByRole("link", { name: /user management/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /presentation demo/i })).not.toBeInTheDocument();

@@ -84,13 +84,13 @@ export default async function SchoolReviewQueuePage({
           isSchoolUploadEnabled
         />
 
-        <section className="px-4 pt-10 pb-8 sm:px-6 sm:pt-14 xl:overflow-y-auto xl:px-8 xl:pt-16">
-          <div className="mx-auto w-full max-w-5xl">
-            <div className="border-b border-[var(--color-separator)] pb-4">
+        <section className="px-4 pt-10 pb-8 sm:px-6 sm:pt-12 xl:overflow-y-auto xl:p-8">
+          <div className="w-full">
+            <div className="border-b border-[var(--color-separator)] pb-6">
               <h1 className="text-xl font-extrabold tracking-tight text-[var(--color-text)]">
-                Review Queue
+                All Submissions
               </h1>
-              <p className="mt-1 text-sm text-[var(--color-text-muted)]">
+              <p className="mt-1 max-w-2xl text-sm text-[var(--color-text-muted)]">
                 {viewer.role === "admin"
                   ? "Review submissions, leave field comments, and approve, flag, or trash records."
                   : "Review submissions and leave field comments to escalate decisions to administrators."}
@@ -127,7 +127,7 @@ export default async function SchoolReviewQueuePage({
                     name="q"
                     defaultValue={query}
                     placeholder="Search title…"
-                    aria-label="Search review queue by title"
+                    aria-label="Search all submissions by title"
                     className="h-8 rounded-md border border-[var(--color-separator-mid)] bg-[var(--color-surface)] px-3 text-xs text-[var(--color-text)] placeholder:text-[var(--color-text-muted)]"
                   />
                   <button

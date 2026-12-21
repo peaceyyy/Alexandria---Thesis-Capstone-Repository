@@ -47,7 +47,6 @@ describe("UserManagementView", () => {
         pagination={{ page: 1, limit: 20, total_count: 1 }}
         role="member"
         roleCounts={{ member: 1, moderator: 0, admin: 1 }}
-        viewerName="Admin"
       />,
     );
 
@@ -83,7 +82,6 @@ describe("UserManagementView", () => {
         pagination={{ page: 1, limit: 20, total_count: 1 }}
         role="member"
         roleCounts={{ member: 1, moderator: 0, admin: 1 }}
-        viewerName="Admin"
         emailDeliveryEnabled={false}
       />,
     );

@@ -274,18 +274,19 @@ export function AdminDashboardView({
     visibleSearchScopes[0];
 
   return (
-    <div className="flex flex-col gap-6 p-8">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-2xl font-semibold text-[var(--color-text)]">
-          Good day,{" "}
-          <span className="font-bold text-[var(--color-text)]">
-            {snapshot.viewer.profile_name}
-          </span>
-          !
-        </h1>
+    <div className="flex flex-col gap-6 px-4 pt-10 pb-8 sm:px-6 sm:pt-12 xl:p-8">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--color-separator)] pb-6">
+        <div className="min-w-0 flex-1">
+          <h1 className="text-xl font-extrabold tracking-tight text-[var(--color-text)]">
+            Good day, {snapshot.viewer.profile_name}!
+          </h1>
+          <p className="mt-1 max-w-2xl text-sm text-[var(--color-text-muted)]">
+            Overview of repository metrics and recent submissions.
+          </p>
+        </div>
         <Link
           href="/admin/demo"
-          className="inline-flex h-9 items-center gap-2 rounded-[6px] border border-[var(--color-separator)] bg-[var(--color-surface-alt)] px-3.5 text-[13px] font-semibold text-[var(--color-text-muted)] transition hover:border-[var(--color-brand-bright)]/50 hover:text-[var(--color-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-brand-bright)]"
+          className="inline-flex h-9 shrink-0 items-center gap-2 rounded-[6px] border border-[var(--color-separator)] bg-[var(--color-surface-alt)] px-3.5 text-[13px] font-semibold text-[var(--color-text-muted)] transition hover:border-[var(--color-brand-bright)]/50 hover:text-[var(--color-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-brand-bright)]"
         >
           <Presentation size={15} aria-hidden />
           <span>Presentation demo</span>
@@ -306,7 +307,7 @@ export function AdminDashboardView({
       </div>
 
       <DataTable
-        title="Submission Queue"
+        title="All Submissions"
         columns={reviewQueueColumns}
         data={reviewQueue}
         pageSize={DASHBOARD_QUEUE_PAGE_SIZE}

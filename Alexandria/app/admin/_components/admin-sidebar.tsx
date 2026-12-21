@@ -41,7 +41,7 @@ const NAV_LINKS: NavLink[] = [
   },
   {
     href: "/school/review",
-    label: "Review queue",
+    label: "All Submissions",
     icon: ClipboardList,
     roles: ["admin", "moderator"],
     requiresSchoolUpload: true,
