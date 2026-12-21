@@ -23,18 +23,22 @@ function FacetPopover({ label, count = 0, disabled = false, children }: { label:
     <Popover.Root>
       <Popover.Trigger
         disabled={disabled}
-        className="relative inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-md border border-[var(--color-separator)] bg-[var(--color-surface)] px-3 text-[13px] font-medium text-[var(--color-text-muted)] transition-colors hover:border-[var(--color-separator-mid)] hover:text-[var(--color-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-brand)]/40 sm:min-h-9 disabled:pointer-events-none disabled:opacity-50">
+        className="group relative inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-md border border-[var(--color-separator)] bg-[var(--color-surface)] px-3 text-[13px] font-medium text-[var(--color-text-muted)] transition-[border-color,color,background-color] duration-150 ease-[var(--ease-out)] motion-reduce:transition-none hover:border-[var(--color-separator-mid)] hover:text-[var(--color-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-brand)]/40 sm:min-h-9 disabled:pointer-events-none disabled:opacity-50">
         <span>{label}</span>
         {count > 0 && (
           <span className="absolute -right-1.5 -top-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[var(--color-brand)] px-1 text-[9px] font-bold text-white shadow-sm ring-2 ring-[var(--color-surface)]">
             {count}
           </span>
         )}
-        <ChevronDown size={14} aria-hidden />
+        <ChevronDown
+          size={14}
+          className="transition-[rotate,transform] duration-150 ease-[var(--ease-out)] motion-reduce:transition-none group-data-popup-open:rotate-180"
+          aria-hidden
+        />
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner sideOffset={8} collisionAvoidance={{ side: "flip", align: "shift", fallbackAxisSide: "none" }}>
-          <Popover.Popup className="z-[60] w-[min(20rem,calc(100vw-2rem))] rounded-md border border-[var(--color-separator-mid)] bg-[var(--color-surface)] p-2 text-[var(--color-text)] shadow-lg outline-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95">
+          <Popover.Popup className="z-[60] w-[min(20rem,calc(100vw-2rem))] rounded-md border border-[var(--color-separator-mid)] bg-[var(--color-surface)] p-2 text-[var(--color-text)] shadow-lg outline-none motion-safe:origin-(--transform-origin) motion-safe:transition-[opacity,transform,scale] motion-safe:duration-[200ms] motion-safe:ease-[var(--ease-out)] data-starting-style:opacity-0 motion-safe:data-starting-style:scale-[0.95] data-ending-style:opacity-0 motion-safe:data-ending-style:scale-[0.95] motion-reduce:transition-none">
             {children}
           </Popover.Popup>
         </Popover.Positioner>
@@ -45,7 +49,7 @@ function FacetPopover({ label, count = 0, disabled = false, children }: { label:
 
 function CheckboxOption({ label, checked, onChange }: { label: string; checked: boolean; onChange: () => void }) {
   return (
-    <label className="flex min-h-11 cursor-pointer items-center gap-2 rounded px-2 text-[13px] text-[var(--color-text-muted)] hover:bg-[var(--color-text)]/[0.05] hover:text-[var(--color-text)] sm:min-h-9">
+    <label className="flex min-h-11 cursor-pointer items-center gap-2 rounded px-2 text-[13px] text-[var(--color-text-muted)] transition-[background-color,color] duration-150 ease-[var(--ease-out)] motion-reduce:transition-none hover:bg-[var(--color-text)]/[0.05] hover:text-[var(--color-text)] sm:min-h-9">
       <input type="checkbox" checked={checked} onChange={onChange} className="peer sr-only" />
       <span className={cn("grid size-4 place-items-center rounded border border-[var(--color-separator-mid)] peer-focus-visible:ring-2 peer-focus-visible:ring-[var(--color-brand)]/40", checked && "border-[var(--color-brand)] bg-[var(--color-brand)] text-white")} aria-hidden>
         {checked && <Check size={11} strokeWidth={3} />}
@@ -158,7 +162,7 @@ export function FilterBar({ className }: FilterBarProps) {
           type="button"
           onClick={clearAll}
           disabled={isPending}
-          className="min-h-11 cursor-pointer px-1 text-[12px] font-semibold text-[var(--color-text-muted)] transition-colors hover:text-[var(--color-brand)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-brand)]/40 sm:min-h-9 disabled:pointer-events-none disabled:opacity-50"
+          className="min-h-11 cursor-pointer px-1 text-[12px] font-semibold text-[var(--color-text-muted)] transition-colors duration-150 ease-[var(--ease-out)] motion-reduce:transition-none hover:text-[var(--color-brand)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-brand)]/40 sm:min-h-9 disabled:pointer-events-none disabled:opacity-50"
         >
           Clear all
         </button>

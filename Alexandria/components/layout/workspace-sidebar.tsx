@@ -1,13 +1,14 @@
 "use client";
 
-import { useState } from "react";
-import Link from "next/link";
+import { type MouseEvent, useState } from "react";
+import Link, { useLinkStatus } from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import {
   BookOpen,
   ClipboardList,
   FileText,
   LayoutDashboard,
+  Loader2,
   LockKeyhole,
   LogOut,
   PanelLeftClose,
@@ -25,7 +26,7 @@ import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { AlexandriaBrandLockup } from "@/components/ui/alexandria-brand-lockup";
 import { AuthInterceptModal } from "@/app/(auth)/_components/auth-intercept-modal";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { ActionTooltip } from "@/components/ui/tooltip";
+import { ActionTooltip, TooltipProvider } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import styles from "./filter-sidebar.module.css";
 import { useLocalStorageValue } from "@/components/layout/use-local-storage-value";
@@ -40,6 +41,23 @@ type WorkspaceSidebarProps = {
 const STORAGE_KEY = "alex:public-sidebar-collapsed";
 const LEGACY_STORAGE_KEY = "alex:filter-sidebar-collapsed";
 
+function NavLinkPendingIndicator({ hasBadge = false }: { hasBadge?: boolean }) {
+  const { pending } = useLinkStatus();
+  if (!pending) return null;
+
+  return (
+    <span
+      className={cn(
+        styles.navPendingIndicator,
+        hasBadge && styles.navPendingIndicatorWithBadge,
+      )}
+      aria-hidden
+    >
+      <Loader2 size={12} className="motion-safe:animate-spin" aria-hidden />
+    </span>
+  );
+}
+
 function SidebarContent({
   role,
   profileName,
@@ -47,12 +65,14 @@ function SidebarContent({
   isSchoolUploadEnabled = false,
   className,
   isCollapsed = false,
+  isDrawer = false,
   onToggleCollapse,
   onNavigate,
   onOpenCredits,
 }: WorkspaceSidebarProps & {
   className?: string;
   isCollapsed?: boolean;
+  isDrawer?: boolean;
   onToggleCollapse?: () => void;
   onNavigate?: () => void;
   onOpenCredits: () => void;
@@ -62,6 +82,8 @@ function SidebarContent({
   const display = getRoleDisplay(role);
   const accountName = profileName?.trim() || display.label;
   const isPrivileged = role === "admin" || role === "moderator";
+  const contributeHref = isSchoolUploadEnabled ? "/school/upload" : "/upload";
+  const submissionsHref = isSchoolUploadEnabled ? "/school/submissions" : "/home?mine=1";
   const browseActive = pathname === "/home";
   const supabaseSubmissionsActive = !isSchoolUploadEnabled && pathname === "/home" && searchParams.get("mine") === "1";
   const submissionsActive = isSchoolUploadEnabled
@@ -75,25 +97,270 @@ function SidebarContent({
     pathname.startsWith("/admin/all-studies");
   const adminUsersActive =
     pathname === "/admin/users" || pathname.startsWith("/admin/users/");
+  const currentActiveHref = adminUsersActive
+    ? "/admin/users"
+    : adminDashboardActive
+      ? "/admin/dashboard"
+      : schoolReviewActive
+        ? "/school/review"
+        : submissionsActive
+          ? submissionsHref
+          : browseActive
+            ? "/home"
+            : null;
+  const routeKey = `${pathname}?${searchParams.toString()}`;
+  const [pendingNav, setPendingNav] = useState<{ href: string; fromRoute: string } | null>(null);
+  const pendingHref = pendingNav && pendingNav.fromRoute === routeKey ? pendingNav.href : null;
+  const activeHref = pendingHref ?? currentActiveHref;
+  const isBrowseActive = activeHref === "/home";
+  const isSubmissionsActive = activeHref === submissionsHref;
+  const isSchoolReviewActive = activeHref === "/school/review";
+  const isAdminDashboardActive = activeHref === "/admin/dashboard";
+  const isAdminUsersActive = activeHref === "/admin/users";
   const [faqOpen, setFaqOpen] = useState(false);
 
+  const handleNavClick = (event: MouseEvent<HTMLAnchorElement>, href: string) => {
+    const isModifiedClick =
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey ||
+      event.button !== 0 ||
+      event.defaultPrevented;
+    if (!isModifiedClick) {
+      if (href === currentActiveHref) {
+        setPendingNav(null);
+      } else {
+        setPendingNav({ href, fromRoute: routeKey });
+      }
+    }
+    onNavigate?.();
+  };
+
   return (
-    <>
+    <TooltipProvider>
     <aside
       id="public-workspace-sidebar"
       className={cn(
         styles.sidebar,
         isCollapsed && styles.collapsed,
-        "flex h-full flex-col px-3 py-4",
+        "flex h-full flex-col",
         className,
       )}
       aria-label="Alexandria navigation"
     >
-      <div className={styles.brandRow}>
-        <Link href="/home" className={styles.brand} aria-label="Alexandria repository home" onClick={onNavigate}>
-          <AlexandriaBrandLockup wordmarkClassName={styles.brandName} />
-        </Link>
+      <div className={cn(styles.sidebarInner, isDrawer && styles.drawerInner)}>
+        <div className={styles.brandRow}>
+          <Link
+            href="/home"
+            className={styles.brand}
+            aria-label="Alexandria repository home"
+            onClick={(event) => handleNavClick(event, "/home")}
+          >
+            <AlexandriaBrandLockup wordmarkClassName={styles.brandName} />
+          </Link>
+        </div>
+
+        <div className={styles.ctaRow}>
+          {!role ? (
+            <AuthInterceptModal iconOnly={false} triggerClassName={styles.ctaButton} />
+          ) : (
+            <Link
+              href={contributeHref}
+              className={styles.ctaButton}
+              aria-label="Contribute a thesis"
+              title="Contribute"
+              onClick={(event) => handleNavClick(event, contributeHref)}
+            >
+              <span className={styles.ctaIconSlot} aria-hidden>
+                <Upload size={14} aria-hidden />
+              </span>
+              <span className={styles.ctaLabel} aria-hidden={isCollapsed || undefined}>
+                Contribute
+              </span>
+            </Link>
+          )}
+        </div>
+
+        <nav className={styles.workspaceNav} aria-label="Repository navigation">
+          <Link
+            href="/home"
+            className={cn(styles.workspaceAction, isBrowseActive && styles.workspaceActionActive)}
+            aria-current={isBrowseActive ? "page" : undefined}
+            aria-label={isCollapsed ? "Browse research" : undefined}
+            title={isCollapsed ? "Browse research" : undefined}
+            onClick={(event) => handleNavClick(event, "/home")}
+          >
+            <span className={styles.workspaceIconSlot} aria-hidden>
+              <BookOpen size={15} aria-hidden />
+            </span>
+            <span className={styles.workspaceLabel} aria-hidden={isCollapsed || undefined}>
+              Browse research
+            </span>
+            <NavLinkPendingIndicator />
+          </Link>
+          {role && (
+            <Link
+              href={submissionsHref}
+              className={cn(styles.workspaceAction, isSubmissionsActive && styles.workspaceActionActive)}
+              aria-current={isSubmissionsActive ? "page" : undefined}
+              aria-label={isCollapsed ? "My Submissions" : undefined}
+              title={isCollapsed ? "My Submissions" : undefined}
+              onClick={(event) => handleNavClick(event, submissionsHref)}
+            >
+              <span className={styles.workspaceIconSlot} aria-hidden>
+                <FileText size={15} aria-hidden />
+              </span>
+              <span
+                className={cn(
+                  styles.workspaceLabel,
+                  flaggedSubmissionCount > 0 && styles.workspaceLabelWithBadge,
+                )}
+                aria-hidden={isCollapsed || undefined}
+              >
+                My Submissions
+              </span>
+              {flaggedSubmissionCount > 0 && (
+                <span className={styles.revisionBadge} aria-hidden={isCollapsed || undefined}>
+                  {flaggedSubmissionCount}
+                </span>
+              )}
+              <NavLinkPendingIndicator hasBadge={flaggedSubmissionCount > 0} />
+            </Link>
+          )}
+          {role && isSchoolUploadEnabled && isPrivileged && (
+            <Link
+              href="/school/review"
+              className={cn(styles.workspaceAction, isSchoolReviewActive && styles.workspaceActionActive)}
+              aria-current={isSchoolReviewActive ? "page" : undefined}
+              aria-label={isCollapsed ? "All Submissions" : undefined}
+              title={isCollapsed ? "All Submissions" : undefined}
+              onClick={(event) => handleNavClick(event, "/school/review")}
+            >
+              <span className={styles.workspaceIconSlot} aria-hidden>
+                <ClipboardList size={15} aria-hidden />
+              </span>
+              <span className={styles.workspaceLabel} aria-hidden={isCollapsed || undefined}>
+                All Submissions
+              </span>
+              <NavLinkPendingIndicator />
+            </Link>
+          )}
+        </nav>
+
+        {isPrivileged && (
+          <nav className={styles.workspaceNav} aria-label="Administration">
+            <p className={styles.workspaceNavLabel} aria-hidden={isCollapsed || undefined}>
+              Admin
+            </p>
+            <Link
+              href="/admin/dashboard"
+              className={cn(styles.workspaceAction, isAdminDashboardActive && styles.workspaceActionActive)}
+              aria-current={isAdminDashboardActive ? "page" : undefined}
+              aria-label={isCollapsed ? "Dashboard" : undefined}
+              title={isCollapsed ? "Dashboard" : undefined}
+              onClick={(event) => handleNavClick(event, "/admin/dashboard")}
+            >
+              <span className={styles.workspaceIconSlot} aria-hidden>
+                <LayoutDashboard size={15} aria-hidden />
+              </span>
+              <span className={styles.workspaceLabel} aria-hidden={isCollapsed || undefined}>
+                Dashboard
+              </span>
+              <NavLinkPendingIndicator />
+            </Link>
+            {role === "admin" && (
+              <Link
+                href="/admin/users"
+                className={cn(styles.workspaceAction, isAdminUsersActive && styles.workspaceActionActive)}
+                aria-current={isAdminUsersActive ? "page" : undefined}
+                aria-label={isCollapsed ? "User Management" : undefined}
+                title={isCollapsed ? "User Management" : undefined}
+                onClick={(event) => handleNavClick(event, "/admin/users")}
+              >
+                <span className={styles.workspaceIconSlot} aria-hidden>
+                  <Users size={15} aria-hidden />
+                </span>
+                <span className={styles.workspaceLabel} aria-hidden={isCollapsed || undefined}>
+                  User Management
+                </span>
+                <NavLinkPendingIndicator />
+              </Link>
+            )}
+          </nav>
+        )}
+
+        <div
+          className={cn(styles.comingLater, "pt-1 text-[11px] text-[var(--color-text-muted)]")}
+          aria-hidden={isCollapsed || undefined}
+          inert={isCollapsed || undefined}
+        >
+          <div className="flex items-center gap-2 font-semibold uppercase tracking-[0.12em]">
+            <LockKeyhole size={12} aria-hidden />
+            <span>Coming later</span>
+          </div>
+          <p className={cn(styles.comingLaterCopy, "mt-2 leading-5")}>
+            Bookmarks and saved drafts will live in your library.
+          </p>
+        </div>
+
+        <div className={styles.bottomBlock}>
+          <div className={styles.utilityRow}>
+            <ActionTooltip label="Alexandria credits" side="top">
+              <button
+                type="button"
+                className={styles.utilityTile}
+                aria-label="Alexandria credits"
+                onClick={onOpenCredits}
+              >
+                <Users size={15} aria-hidden />
+              </button>
+            </ActionTooltip>
+
+            <ActionTooltip label="Frequently asked questions" side="top">
+              <button
+                type="button"
+                className={styles.utilityTile}
+                aria-label="Frequently asked questions"
+                onClick={() => {
+                  setFaqOpen(true);
+                  onNavigate?.();
+                }}
+              >
+                <HelpCircle size={15} aria-hidden />
+              </button>
+            </ActionTooltip>
+
+            <ThemeToggle presentation="strip" className={styles.utilityTile} />
+          </div>
+
+          <footer className={styles.accountArea}>
+            {role ? (
+              <div className={cn(styles.accountPill, styles.accountPillSignedIn, display.className)}>
+                <Link href="/profile" draggable={false} className={styles.accountLink} aria-label={`Open profile for ${accountName}`} title={accountName} onClick={onNavigate}>
+                  <span className={styles.roleMarker} aria-hidden>{display.abbreviation}</span>
+                  <span className={styles.accountName} aria-hidden={isCollapsed || undefined}>{accountName}</span>
+                </Link>
+                <form action={logoutAction} className={styles.logoutForm}>
+                  <ActionTooltip label="Log out" side="top">
+                    <button type="submit" className={styles.logoutBtn} aria-label="Log out">
+                      <LogOut size={14} aria-hidden />
+                    </button>
+                  </ActionTooltip>
+                </form>
+              </div>
+            ) : (
+              <ActionTooltip label="Log in or create a @usc.edu.ph account" side="top">
+                <Link href="/login" draggable={false} className={cn(styles.accountPill, styles.accountLink, display.className)} aria-label="Guest — sign in to Alexandria" onClick={onNavigate}>
+                  <span className={styles.roleMarker} aria-hidden>{display.abbreviation}</span>
+                  <span className={styles.accountName} aria-hidden={isCollapsed || undefined}>Guest · Sign in</span>
+                </Link>
+              </ActionTooltip>
+            )}
+          </footer>
+        </div>
       </div>
+
       {onToggleCollapse && (
         <button
           type="button"
@@ -107,158 +374,9 @@ function SidebarContent({
           {isCollapsed ? <PanelLeftOpen size={14} aria-hidden /> : <PanelLeftClose size={14} aria-hidden />}
         </button>
       )}
-
-      <div className={styles.ctaRow}>
-        {!role ? (
-          <AuthInterceptModal iconOnly={isCollapsed} triggerClassName={isCollapsed ? styles.ctaButtonIcon : styles.ctaButton} />
-        ) : (
-          <Link
-            href={isSchoolUploadEnabled ? "/school/upload" : "/upload"}
-            className={isCollapsed ? styles.ctaButtonIcon : styles.ctaButton}
-            aria-label="Contribute a thesis"
-            title="Contribute"
-            onClick={onNavigate}
-          >
-            <Upload size={14} aria-hidden />
-            {!isCollapsed && <span>Contribute</span>}
-          </Link>
-        )}
-      </div>
-
-      <nav className={styles.workspaceNav} aria-label="Repository navigation">
-        <Link
-          href="/home"
-          className={cn(styles.workspaceAction, browseActive && !supabaseSubmissionsActive && styles.workspaceActionActive)}
-          aria-current={browseActive && !supabaseSubmissionsActive ? "page" : undefined}
-          title={isCollapsed ? "Browse research" : undefined}
-          onClick={onNavigate}
-        >
-          <BookOpen size={15} aria-hidden />
-          <span className={styles.workspaceLabel}>Browse research</span>
-        </Link>
-        {role && (
-          <Link
-            href={isSchoolUploadEnabled ? "/school/submissions" : "/home?mine=1"}
-            className={cn(styles.workspaceAction, submissionsActive && styles.workspaceActionActive)}
-            aria-current={submissionsActive ? "page" : undefined}
-            title={isCollapsed ? "My Submissions" : undefined}
-            onClick={onNavigate}
-          >
-            <FileText size={15} aria-hidden />
-            <span className={styles.workspaceLabel}>My Submissions</span>
-            {flaggedSubmissionCount > 0 && <span className={styles.revisionBadge}>{flaggedSubmissionCount}</span>}
-          </Link>
-        )}
-        {role && isSchoolUploadEnabled && isPrivileged && (
-          <Link
-            href="/school/review"
-            className={cn(styles.workspaceAction, schoolReviewActive && styles.workspaceActionActive)}
-            aria-current={schoolReviewActive ? "page" : undefined}
-            title={isCollapsed ? "All Submissions" : undefined}
-            onClick={onNavigate}
-          >
-            <ClipboardList size={15} aria-hidden />
-            <span className={styles.workspaceLabel}>All Submissions</span>
-          </Link>
-        )}
-      </nav>
-
-      {isPrivileged && (
-        <nav className={styles.workspaceNav} aria-label="Administration">
-          <p className={styles.workspaceNavLabel}>Admin</p>
-          <Link
-            href="/admin/dashboard"
-            className={cn(styles.workspaceAction, adminDashboardActive && styles.workspaceActionActive)}
-            aria-current={adminDashboardActive ? "page" : undefined}
-            title={isCollapsed ? "Dashboard" : undefined}
-            onClick={onNavigate}
-          >
-            <LayoutDashboard size={15} aria-hidden />
-            <span className={styles.workspaceLabel}>Dashboard</span>
-          </Link>
-          {role === "admin" && (
-            <Link
-              href="/admin/users"
-              className={cn(styles.workspaceAction, adminUsersActive && styles.workspaceActionActive)}
-              aria-current={adminUsersActive ? "page" : undefined}
-              title={isCollapsed ? "User Management" : undefined}
-              onClick={onNavigate}
-            >
-              <Users size={15} aria-hidden />
-              <span className={styles.workspaceLabel}>User Management</span>
-            </Link>
-          )}
-        </nav>
-      )}
-
-      {!isCollapsed && (
-        <div className="pt-1 text-[11px] text-[var(--color-text-muted)]">
-          <div className="flex items-center gap-2 font-semibold uppercase tracking-[0.12em]">
-            <LockKeyhole size={12} aria-hidden />
-            <span>Coming later</span>
-          </div>
-          <p className="mt-2 leading-5">Bookmarks and saved drafts will live in your library.</p>
-        </div>
-      )}
-
-      <div className={styles.bottomBlock}>
-        <div className={styles.utilityRow}>
-          <ActionTooltip label="Alexandria credits" side="top">
-            <button
-              type="button"
-              className={styles.utilityTile}
-              aria-label="Alexandria credits"
-              onClick={onOpenCredits}
-            >
-              <Users size={15} aria-hidden />
-            </button>
-          </ActionTooltip>
-
-          <ActionTooltip label="Frequently asked questions" side="top">
-            <button
-              type="button"
-              className={styles.utilityTile}
-              aria-label="Frequently asked questions"
-              onClick={() => {
-                setFaqOpen(true);
-                onNavigate?.();
-              }}
-            >
-              <HelpCircle size={15} aria-hidden />
-            </button>
-          </ActionTooltip>
-
-          <ThemeToggle presentation="strip" className={styles.utilityTile} />
-        </div>
-
-        <footer className={styles.accountArea}>
-          {role ? (
-            <div className={cn(styles.accountPill, display.className)}>
-              <Link href="/profile" draggable={false} className={styles.accountLink} aria-label={`Open profile for ${accountName}`} title={accountName} onClick={onNavigate}>
-                <span className={styles.roleMarker} aria-hidden>{display.abbreviation}</span>
-                <span className={styles.accountName}>{accountName}</span>
-              </Link>
-              <form action={logoutAction} className={styles.logoutForm}>
-                <ActionTooltip label="Log out" side="top">
-                  <button type="submit" className={styles.logoutBtn} aria-label="Log out">
-                    <LogOut size={14} aria-hidden />
-                  </button>
-                </ActionTooltip>
-              </form>
-            </div>
-          ) : (
-            <ActionTooltip label="Log in or create a @usc.edu.ph account" side="top">
-              <Link href="/login" draggable={false} className={cn(styles.accountPill, styles.accountLink, display.className)} aria-label="Guest — sign in to Alexandria" onClick={onNavigate}>
-                <span className={styles.roleMarker} aria-hidden>{display.abbreviation}</span>
-                <span className={styles.accountName}>Guest · Sign in</span>
-              </Link>
-            </ActionTooltip>
-          )}
-        </footer>
-      </div>
     </aside>
     <FaqModal isOpen={faqOpen} onOpenChange={setFaqOpen} />
-    </>
+    </TooltipProvider>
   );
 }
 
@@ -283,8 +401,11 @@ export function WorkspaceSidebar(props: WorkspaceSidebarProps) {
     <>
       <SidebarContent {...props} className="hidden xl:flex xl:flex-col" isCollapsed={isCollapsed} onToggleCollapse={toggleCollapse} onOpenCredits={handleOpenCredits} />
       <Dialog open={drawerOpen} onOpenChange={setDrawerOpen}>
-        <DialogContent className="!left-0 !top-0 h-dvh w-[min(22rem,calc(100%-2rem))] !max-w-none !translate-x-0 !translate-y-0 gap-0 overflow-y-auto rounded-none border-r border-[var(--color-separator)] bg-[var(--color-bg)] p-0 text-[var(--color-text)]">
-          <SidebarContent {...props} className="border-0 px-5 pt-3 pb-5" onNavigate={() => setDrawerOpen(false)} onOpenCredits={handleOpenCredits} />
+        <DialogContent
+          variant="drawer-left"
+          className="overflow-y-auto border-[var(--color-separator)] bg-[var(--color-bg)] p-0 text-[var(--color-text)]"
+        >
+          <SidebarContent {...props} isDrawer className="border-0" onNavigate={() => setDrawerOpen(false)} onOpenCredits={handleOpenCredits} />
         </DialogContent>
       </Dialog>
       <CreditsModal isOpen={creditsOpen} onOpenChange={setCreditsOpen} />

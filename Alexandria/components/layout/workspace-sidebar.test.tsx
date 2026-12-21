@@ -1,16 +1,53 @@
 import "@testing-library/jest-dom/vitest";
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import type { AnchorHTMLAttributes, MouseEvent, ReactNode } from "react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { WorkspaceSidebar } from "./workspace-sidebar";
 
+let mockPathname = "/home";
+let mockSearchParams = "";
+let mockLinkPending = false;
+
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/home",
-  useSearchParams: () => new URLSearchParams(),
+  usePathname: () => mockPathname,
+  useSearchParams: () => new URLSearchParams(mockSearchParams),
+}));
+
+vi.mock("next/link", () => ({
+  default: ({
+    href,
+    onClick,
+    children,
+    ...props
+  }: AnchorHTMLAttributes<HTMLAnchorElement> & {
+    href: string;
+    children?: ReactNode;
+  }) => (
+    <a
+      href={href}
+      {...props}
+      onClick={(event: MouseEvent<HTMLAnchorElement>) => {
+        onClick?.(event);
+        // Prevent jsdom "Not implemented: navigation" after sidebar click handlers inspect defaultPrevented.
+        event.preventDefault();
+      }}
+    >
+      {children}
+    </a>
+  ),
+  useLinkStatus: () => ({ pending: mockLinkPending }),
 }));
 
 vi.mock("@/lib/auth/actions", () => ({ logoutAction: vi.fn() }));
 
 describe("WorkspaceSidebar", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    mockPathname = "/home";
+    mockSearchParams = "";
+    mockLinkPending = false;
+  });
+
   it("keeps anonymous navigation focused on browsing", () => {
     render(<WorkspaceSidebar role={null} />);
 
@@ -43,5 +80,60 @@ describe("WorkspaceSidebar", () => {
     expect(screen.getByRole("link", { name: /^dashboard$/i })).toHaveAttribute("href", "/admin/dashboard");
     expect(screen.getByRole("link", { name: /user management/i })).toHaveAttribute("href", "/admin/users");
     expect(screen.queryByRole("link", { name: /presentation demo/i })).not.toBeInTheDocument();
+  });
+
+  it("marks hidden labels aria-hidden and Coming later inert when collapsed while keeping links accessible", () => {
+    render(<WorkspaceSidebar role="admin" profileName="Admin" isSchoolUploadEnabled />);
+
+    fireEvent.click(screen.getByRole("button", { name: /collapse sidebar/i }));
+
+    expect(screen.getByRole("button", { name: /expand sidebar/i })).toHaveAttribute("aria-expanded", "false");
+
+    const browseLink = screen.getByRole("link", { name: /browse research/i });
+    const dashboardLink = screen.getByRole("link", { name: /^dashboard$/i });
+    const usersLink = screen.getByRole("link", { name: /user management/i });
+    const contributeLink = screen.getByRole("link", { name: /contribute a thesis/i });
+
+    expect(browseLink).not.toHaveAttribute("inert");
+    expect(dashboardLink).not.toHaveAttribute("inert");
+    expect(usersLink).not.toHaveAttribute("inert");
+    expect(contributeLink).not.toHaveAttribute("inert");
+
+    expect(screen.getByText("Browse research")).toHaveAttribute("aria-hidden", "true");
+    expect(screen.getByText("Admin", { selector: "p" })).toHaveAttribute("aria-hidden", "true");
+    expect(screen.getByText("Contribute")).toHaveAttribute("aria-hidden", "true");
+
+    const comingLaterBlock = screen.getByText(/coming later/i).closest("div")?.parentElement;
+    expect(comingLaterBlock).toHaveAttribute("aria-hidden", "true");
+    expect(comingLaterBlock).toHaveAttribute("inert");
+  });
+
+  it("updates the active nav indicator optimistically on click before pathname changes", () => {
+    render(<WorkspaceSidebar role="admin" profileName="Admin" isSchoolUploadEnabled />);
+
+    const browseLink = screen.getByRole("link", { name: /browse research/i });
+    const dashboardLink = screen.getByRole("link", { name: /^dashboard$/i });
+    const usersLink = screen.getByRole("link", { name: /user management/i });
+
+    expect(browseLink).toHaveAttribute("aria-current", "page");
+    expect(dashboardLink).not.toHaveAttribute("aria-current");
+
+    fireEvent.click(usersLink, { ctrlKey: true });
+    expect(browseLink).toHaveAttribute("aria-current", "page");
+    expect(usersLink).not.toHaveAttribute("aria-current");
+
+    fireEvent.click(dashboardLink);
+    expect(dashboardLink).toHaveAttribute("aria-current", "page");
+    expect(browseLink).not.toHaveAttribute("aria-current");
+  });
+
+  it("renders a quiet aria-hidden pending indicator when useLinkStatus reports pending", () => {
+    mockLinkPending = true;
+    const { container } = render(<WorkspaceSidebar role="member" profileName="Alex" />);
+
+    expect(container.querySelectorAll(".animate-spin, [class*='navPendingIndicator']").length).toBeGreaterThan(0);
+    container.querySelectorAll("[class*='navPendingIndicator']").forEach((node) => {
+      expect(node).toHaveAttribute("aria-hidden", "true");
+    });
   });
 });

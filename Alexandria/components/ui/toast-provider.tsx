@@ -80,7 +80,9 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   return (
     <ToastContext.Provider value={value}>
       {children}
-      {toast ? <FeedbackToast toast={toast} onDismiss={dismissToast} /> : null}
+      {toast ? (
+        <FeedbackToast key={toast.id} toast={toast} onDismiss={dismissToast} />
+      ) : null}
     </ToastContext.Provider>
   );
 }
@@ -88,6 +90,8 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
 export function useToast() {
   return useContext(ToastContext);
 }
+
+const TOAST_EXIT_DURATION_MS = 250;
 
 function FeedbackToast({
   toast,
@@ -97,17 +101,30 @@ function FeedbackToast({
   onDismiss: (toastId: number) => void;
 }) {
   const [isPaused, setIsPaused] = useState(false);
+  const [isExiting, setIsExiting] = useState(false);
   const duration = toast.duration ?? (toast.tone === "error" ? 7000 : 5000);
   const { container, icon, Icon } = TONE_STYLES[toast.tone];
 
   useEffect(() => {
-    if (isPaused) {
+    if (isPaused || isExiting) {
       return;
     }
 
-    const timeoutId = window.setTimeout(() => onDismiss(toast.id), duration);
+    const timeoutId = window.setTimeout(() => setIsExiting(true), duration);
     return () => window.clearTimeout(timeoutId);
-  }, [duration, isPaused, onDismiss, toast.id]);
+  }, [duration, isExiting, isPaused]);
+
+  useEffect(() => {
+    if (!isExiting) {
+      return;
+    }
+
+    const timeoutId = window.setTimeout(
+      () => onDismiss(toast.id),
+      TOAST_EXIT_DURATION_MS,
+    );
+    return () => window.clearTimeout(timeoutId);
+  }, [isExiting, onDismiss, toast.id]);
 
   return (
     <div className="pointer-events-none fixed inset-x-4 bottom-5 z-[100] flex justify-end sm:left-auto sm:w-full sm:max-w-sm">
@@ -118,7 +135,11 @@ function FeedbackToast({
         onMouseLeave={() => setIsPaused(false)}
         onFocus={() => setIsPaused(true)}
         onBlur={() => setIsPaused(false)}
-        className={`pointer-events-auto flex w-full items-start gap-3 rounded-[8px] border px-3 py-3 text-sm motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-3 motion-safe:duration-200 ${container}`}
+        className={`pointer-events-auto flex w-full items-start gap-3 rounded-[8px] border px-3 py-3 text-sm transition-[opacity,translate,transform] duration-[250ms] ease-[var(--ease-out)] motion-reduce:transition-opacity motion-reduce:duration-150 ${
+          isExiting
+            ? "opacity-0 motion-safe:translate-y-2"
+            : "opacity-100 translate-y-0 starting:opacity-0 motion-safe:starting:translate-y-2"
+        } ${container}`}
       >
         <div
           className={`flex size-7 shrink-0 items-center justify-center rounded-full ${icon}`}
@@ -137,9 +158,9 @@ function FeedbackToast({
           type="button"
           variant="ghost"
           size="icon"
-          onClick={() => onDismiss(toast.id)}
+          onClick={() => setIsExiting(true)}
           aria-label="Dismiss notification"
-          className="-mr-1 -mt-1 inline-flex size-8 shrink-0 items-center justify-center rounded-[6px] text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-surface-alt)] hover:text-[var(--color-text)] focus-visible:outline-none"
+          className="-mr-1 -mt-1 inline-flex size-8 shrink-0 items-center justify-center rounded-[6px] text-[var(--color-text-muted)] transition-[color,background-color] duration-150 ease-[var(--ease-out)] motion-reduce:transition-none hover:bg-[var(--color-surface-alt)] hover:text-[var(--color-text)] focus-visible:outline-none"
         >
           <X size={16} aria-hidden />
         </Button>

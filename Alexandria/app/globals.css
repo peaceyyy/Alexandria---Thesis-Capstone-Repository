@@ -107,6 +107,11 @@
   --color-success: oklch(0.72 0.17 150); /* #59c987 */
   --color-pronunciation: oklch(0.88 0.17 90); /* #ffd900 */
 
+  /* ─── Motion Curves ───────────────────────────────── */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+
   /* ─── Shadcn primitives (dark) ──────────────────── */
   --background: oklch(0.145 0 0);
   --foreground: oklch(0.985 0 0);
@@ -355,6 +360,40 @@ select {
 }
 :root[data-theme="light"] .theme-invert {
   filter: invert(1);
+}
+
+/* ─── Theme Switch Transition ─────────────────────── */
+/* Smooth whole-page crossfade via View Transitions API, with a temporary
+   scoped class fallback for older browsers. Normal hover/focus speeds stay
+   untouched outside the moment you toggle themes. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 220ms;
+  animation-timing-function: var(--ease-out);
+}
+
+:root[data-theme-transitioning],
+:root[data-theme-transitioning] *,
+:root[data-theme-transitioning] *::before,
+:root[data-theme-transitioning] *::after {
+  transition-property: background-color, color, border-color, outline-color,
+    text-decoration-color, fill, stroke, filter !important;
+  transition-duration: 220ms !important;
+  transition-timing-function: var(--ease-out) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation-duration: 0ms;
+  }
+
+  :root[data-theme-transitioning],
+  :root[data-theme-transitioning] *,
+  :root[data-theme-transitioning] *::before,
+  :root[data-theme-transitioning] *::after {
+    transition-duration: 0ms !important;
+  }
 }
 
 .dark {

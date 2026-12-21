@@ -68,27 +68,33 @@ export default function FaqModal({ isOpen, onOpenChange }: FaqModalProps) {
               <div key={item.question} className="border-b border-[var(--color-separator)] pb-2">
                 <button
                   type="button"
+                  aria-expanded={isItemOpen}
+                  aria-controls={`faq-panel-${index}`}
                   onClick={() => setOpenIndex(isItemOpen ? null : index)}
-                  className="flex w-full items-center justify-between text-left transition-colors hover:text-[var(--color-text)] opacity-90 hover:opacity-100"
+                  className={`flex w-full cursor-pointer items-center justify-between text-left transition-colors duration-150 ease-[var(--ease-out)] motion-reduce:transition-none hover:text-[var(--color-text)] ${
+                    isItemOpen ? "text-[var(--color-text)]" : "text-[var(--color-text-muted)]"
+                  }`}
                 >
                   <span className="font-semibold">{item.question}</span>
                   <ChevronDown
                     size={16}
                     strokeWidth={2}
                     aria-hidden
-                    className={`shrink-0 text-[var(--color-text-muted)] transition-transform duration-200 ${
+                    className={`shrink-0 text-[var(--color-text-muted)] transition-[rotate,transform] duration-150 ease-[var(--ease-out)] motion-reduce:transition-none ${
                       isItemOpen ? "rotate-180" : ""
                     }`}
                   />
                 </button>
 
                 <div
-                  className={`grid transition-all duration-300 ease-out ${
-                    isItemOpen ? "grid-rows-[1fr] opacity-100 mt-2" : "grid-rows-[0fr] opacity-0 mt-0"
+                  id={`faq-panel-${index}`}
+                  aria-hidden={!isItemOpen}
+                  className={`grid transition-[grid-template-rows,opacity] duration-[200ms] ease-[var(--ease-out)] motion-reduce:transition-none ${
+                    isItemOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
                   }`}
                 >
                   <div className="overflow-hidden">
-                    <p className="text-sm leading-relaxed text-[var(--color-text-muted)] pb-2">
+                    <p className="pt-2 pb-2 text-sm leading-relaxed text-[var(--color-text-muted)]">
                       {item.answer}
                     </p>
                   </div>

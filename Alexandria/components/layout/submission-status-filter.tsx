@@ -48,15 +48,19 @@ export function SubmissionStatusFilter() {
     <Popover.Root>
       <Popover.Trigger
         disabled={isPending}
-        className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-md border border-[var(--color-separator)] bg-[var(--color-surface)] px-3 text-[13px] transition-colors hover:border-[var(--color-separator-mid)] hover:text-[var(--color-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-brand)]/40 sm:min-h-9 disabled:pointer-events-none disabled:opacity-50"
+        className="group inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-md border border-[var(--color-separator)] bg-[var(--color-surface)] px-3 text-[13px] transition-[border-color,color,background-color] duration-150 ease-[var(--ease-out)] motion-reduce:transition-none hover:border-[var(--color-separator-mid)] hover:text-[var(--color-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-brand)]/40 sm:min-h-9 disabled:pointer-events-none disabled:opacity-50"
       >
         <span className="font-medium text-[var(--color-text-muted)]">Status</span>
         <span className="font-semibold text-[var(--color-text)]">{getSubmissionStatusLabel(selectedStatus)}</span>
-        <ChevronDown size={14} className="text-[var(--color-text-muted)]" aria-hidden />
+        <ChevronDown
+          size={14}
+          className="text-[var(--color-text-muted)] transition-[rotate,transform] duration-150 ease-[var(--ease-out)] motion-reduce:transition-none group-data-popup-open:rotate-180"
+          aria-hidden
+        />
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner sideOffset={8} collisionAvoidance={{ side: "flip", align: "shift", fallbackAxisSide: "none" }}>
-          <Popover.Popup className="z-[60] w-[min(16rem,calc(100vw-2rem))] rounded-md border border-[var(--color-separator-mid)] bg-[var(--color-surface)] p-2 text-[var(--color-text)] shadow-lg outline-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95">
+          <Popover.Popup className="z-[60] w-[min(16rem,calc(100vw-2rem))] rounded-md border border-[var(--color-separator-mid)] bg-[var(--color-surface)] p-2 text-[var(--color-text)] shadow-lg outline-none motion-safe:origin-(--transform-origin) motion-safe:transition-[opacity,transform,scale] motion-safe:duration-[200ms] motion-safe:ease-[var(--ease-out)] data-starting-style:opacity-0 motion-safe:data-starting-style:scale-[0.95] data-ending-style:opacity-0 motion-safe:data-ending-style:scale-[0.95] motion-reduce:transition-none">
             <div role="radiogroup" aria-label="Submission status" className="grid gap-1">
               {SUBMISSION_STATUS_OPTIONS.map((option) => {
                 const selected = option.value === selectedStatus;
@@ -68,7 +72,7 @@ export function SubmissionStatusFilter() {
                     aria-checked={selected}
                     onClick={() => updateStatus(option.value)}
                     disabled={isPending}
-                    className={`flex min-h-11 cursor-pointer items-center justify-between rounded px-2 text-left text-[13px] transition-colors hover:bg-[var(--color-text)]/[0.05] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-brand)]/40 sm:min-h-9 disabled:pointer-events-none ${
+                    className={`flex min-h-11 cursor-pointer items-center justify-between rounded px-2 text-left text-[13px] transition-[background-color,color] duration-150 ease-[var(--ease-out)] motion-reduce:transition-none hover:bg-[var(--color-text)]/[0.05] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-brand)]/40 sm:min-h-9 disabled:pointer-events-none ${
                       selected ? "bg-[var(--color-text)]/[0.05] font-medium text-[var(--color-text)]" : "text-[var(--color-text-muted)]"
                     }`}
                   >

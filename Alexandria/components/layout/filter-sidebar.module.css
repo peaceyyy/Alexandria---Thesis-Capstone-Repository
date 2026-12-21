@@ -6,10 +6,23 @@
   overflow: visible;
   border-right: 1px solid var(--color-separator);
   background: var(--color-surface-alt);
-  transition: width 0.2s ease;
+  transition: width 220ms var(--ease-out);
 }
 
 .collapsed { width: 72px; }
+
+.sidebarInner {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 16px 12px;
+}
+
+.drawerInner {
+  padding: 12px 20px 20px;
+}
 
 .brandRow {
   position: relative;
@@ -19,13 +32,11 @@
   margin-bottom: 20px;
 }
 
-.collapsed .brandRow { justify-content: center; }
-
 .brand {
   display: inline-flex;
   min-width: 0;
   align-items: center;
-  gap: 9px;
+  padding-left: 9.5px;
   color: var(--color-text);
   text-decoration: none;
 }
@@ -33,9 +44,21 @@
 .brandName {
   overflow: hidden;
   white-space: nowrap;
+  opacity: 1;
+  transform: translateX(0);
+  transition:
+    opacity 160ms var(--ease-out) 60ms,
+    transform 160ms var(--ease-out) 60ms;
 }
 
-.collapsed .brandName { display: none; }
+.collapsed .brandName {
+  opacity: 0;
+  transform: translateX(-4px);
+  pointer-events: none;
+  transition:
+    opacity 100ms var(--ease-out) 0ms,
+    transform 100ms var(--ease-out) 0ms;
+}
 
 .collapseButton {
   display: inline-flex;
@@ -54,10 +77,19 @@
   cursor: pointer;
   transform: translateY(-50%);
   z-index: 30;
-  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+  transition:
+    background-color 150ms var(--ease-out),
+    color 150ms var(--ease-out),
+    border-color 150ms var(--ease-out);
 }
 
-.collapseButton:hover { border-color: var(--color-brand-bright); background: color-mix(in oklch, var(--color-text) 5%, transparent); color: var(--color-text); }
+@media (hover: hover) and (pointer: fine) {
+  .collapseButton:hover {
+    border-color: var(--color-brand-bright);
+    background: color-mix(in oklch, var(--color-text) 5%, transparent);
+    color: var(--color-text);
+  }
+}
 .collapseButton:focus-visible, .disclosure:focus-visible { outline: 2px solid var(--color-brand-bright); outline-offset: 2px; }
 
 .searchForm { margin-bottom: 12px; overflow: hidden; }
@@ -72,7 +104,9 @@
   border-radius: 7px;
   padding: 0 10px;
   color: var(--color-text-muted);
-  transition: border-color 0.15s ease, background 0.15s ease;
+  transition:
+    border-color 150ms var(--ease-out),
+    background-color 150ms var(--ease-out);
 }
 
 .searchLabel:focus-within { border-color: var(--color-brand-bright); background: color-mix(in oklch, var(--color-text) 3%, transparent); }
@@ -89,36 +123,154 @@
 
 .workspaceNavLabel {
   margin: 0 0 4px;
-  padding: 0 8px;
+  padding: 0 16px;
+  overflow: hidden;
+  white-space: nowrap;
   color: var(--color-text-muted);
   font-size: 0.6875rem;
   font-weight: 700;
   letter-spacing: 0.12em;
   text-transform: uppercase;
+  opacity: 1;
+  transform: translateX(0);
+  transition:
+    opacity 160ms var(--ease-out) 60ms,
+    transform 160ms var(--ease-out) 60ms;
 }
 
-.collapsed .workspaceNavLabel { display: none; }
+.collapsed .workspaceNavLabel {
+  opacity: 0;
+  transform: translateX(-4px);
+  pointer-events: none;
+  transition:
+    opacity 100ms var(--ease-out) 0ms,
+    transform 100ms var(--ease-out) 0ms;
+}
 
 .workspaceAction {
+  position: relative;
   display: flex;
-  min-height: 32px;
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
   align-items: center;
-  gap: 8px;
+  gap: 0;
+  overflow: hidden;
   border: 0;
   border-radius: 6px;
   background: transparent;
-  padding: 0 8px;
+  padding: 0;
   color: var(--color-text-muted);
   font-size: 0.75rem;
   font-weight: 650;
   text-align: left;
   text-decoration: none;
+  white-space: nowrap;
   cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease;
+  transition:
+    background-color 150ms var(--ease-out),
+    color 150ms var(--ease-out);
 }
 
-.workspaceAction:hover, .workspaceActionActive { background: color-mix(in oklch, var(--color-text) 6%, transparent); color: var(--color-text); }
-.revisionBadge { margin-left: auto; color: var(--color-chip-cyan-text); font-size: 0.6875rem; }
+@media (hover: hover) and (pointer: fine) {
+  .workspaceAction:hover {
+    background: color-mix(in oklch, var(--color-text) 6%, transparent);
+    color: var(--color-text);
+  }
+}
+
+.workspaceActionActive {
+  background: color-mix(in oklch, var(--color-text) 6%, transparent);
+  color: var(--color-text);
+}
+
+.workspaceIconSlot {
+  display: inline-flex;
+  width: 47px;
+  height: 36px;
+  flex: 0 0 47px;
+  align-items: center;
+  justify-content: center;
+}
+
+.workspaceLabel {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  padding-right: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 1;
+  transform: translateX(0);
+  transition:
+    opacity 160ms var(--ease-out) 60ms,
+    transform 160ms var(--ease-out) 60ms;
+}
+
+.workspaceLabelWithBadge {
+  padding-right: 32px;
+}
+
+.revisionBadge {
+  position: absolute;
+  top: 50%;
+  right: 10px;
+  overflow: hidden;
+  white-space: nowrap;
+  color: var(--color-chip-cyan-text);
+  font-size: 0.6875rem;
+  opacity: 1;
+  transform: translate3d(0, -50%, 0);
+  transition:
+    opacity 160ms var(--ease-out) 60ms,
+    transform 160ms var(--ease-out) 60ms;
+}
+
+.navPendingIndicator {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-text-muted);
+  pointer-events: none;
+  transform: translateY(-50%);
+}
+
+.navPendingIndicatorWithBadge {
+  right: 28px;
+}
+
+.collapsed .navPendingIndicator {
+  top: 3px;
+  right: 3px;
+  transform: none;
+}
+
+.comingLater {
+  overflow: hidden;
+  white-space: nowrap;
+  opacity: 1;
+  transform: translateX(0);
+  transition:
+    opacity 160ms var(--ease-out) 60ms,
+    transform 160ms var(--ease-out) 60ms;
+}
+
+.comingLaterCopy {
+  white-space: normal;
+  min-width: 215px;
+}
+
+.collapsed .comingLater {
+  opacity: 0;
+  transform: translateX(-4px);
+  pointer-events: none;
+  transition:
+    opacity 100ms var(--ease-out) 0ms,
+    transform 100ms var(--ease-out) 0ms;
+}
 
 .body { flex: 1; min-height: 0; overflow-y: auto; padding-right: 2px; scrollbar-width: none; }
 .body::-webkit-scrollbar { display: none; }
@@ -152,7 +304,10 @@
   color: var(--color-text-muted);
   font-size: 0.6875rem;
   font-weight: 500;
-  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+  transition:
+    border-color 150ms var(--ease-out),
+    background-color 150ms var(--ease-out),
+    color 150ms var(--ease-out);
 }
 
 .filterChip:hover { border-color: var(--color-text-muted); color: var(--color-text); }
@@ -186,7 +341,7 @@
   font-weight: 700;
   cursor: pointer;
 }
-.disclosure svg { transition: transform 0.15s ease; }
+.disclosure svg { transition: transform 150ms var(--ease-out); }
 
 /* bottomBlock groups utilityRow + accountArea so they stay flush at the bottom */
 .bottomBlock {
@@ -221,7 +376,10 @@
   font-size: 0.8125rem;
   font-weight: 650;
   text-decoration: none;
-  transition: color 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+  transition:
+    color 150ms var(--ease-out),
+    background-color 150ms var(--ease-out),
+    border-color 150ms var(--ease-out);
 }
 
 .contributeStrip:hover {
@@ -234,31 +392,78 @@
   outline-offset: 2px;
 }
 
-/* Bottom utility bar — use the full rail width for its three utilities. */
+/* Bottom utility bar — three tiles glide smoothly between horizontal row and vertical stack. */
 .utilityRow {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
-  padding: 0 0 10px;
+  position: relative;
+  width: 100%;
+  height: 36px;
+  margin-bottom: 10px;
+  transition: height 220ms var(--ease-out);
+}
+
+.collapsed .utilityRow {
+  height: 120px;
 }
 
 .utilityTile {
+  position: absolute;
+  left: 0;
+  bottom: 0;
   display: inline-flex;
-  width: 100%;
-  height: 40px;
+  width: calc((100% - 12px) / 3);
+  height: 36px;
   align-items: center;
   justify-content: center;
   border: 1px solid var(--color-separator-mid);
   border-radius: 8px;
-  background: transparent;
+  background: var(--color-surface-alt);
   color: var(--color-text-muted);
   text-decoration: none;
-  transition: color 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+  transform: translate3d(0, 0, 0);
+  transition:
+    color 150ms var(--ease-out),
+    background-color 150ms var(--ease-out),
+    border-color 150ms var(--ease-out),
+    transform 220ms var(--ease-out),
+    width 220ms var(--ease-out);
 }
 
-.utilityTile:hover {
-  color: var(--color-text);
-  background: color-mix(in oklch, var(--color-text) 6%, transparent);
+.utilityTile:nth-child(1) {
+  z-index: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+.utilityTile:nth-child(2) {
+  z-index: 2;
+  transform: translate3d(calc(100% + 6px), 0, 0);
+}
+
+.utilityTile:nth-child(3) {
+  z-index: 3;
+  transform: translate3d(calc(200% + 12px), 0, 0);
+}
+
+.collapsed .utilityTile {
+  width: 100%;
+}
+
+.collapsed .utilityTile:nth-child(1) {
+  transform: translate3d(0, -84px, 0);
+}
+
+.collapsed .utilityTile:nth-child(2) {
+  transform: translate3d(0, -42px, 0);
+}
+
+.collapsed .utilityTile:nth-child(3) {
+  transform: translate3d(0, 0, 0);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .utilityTile:hover {
+    color: var(--color-text);
+    background: color-mix(in oklch, var(--color-text) 6%, var(--color-surface-alt));
+  }
 }
 
 .utilityTile:focus-visible {
@@ -267,7 +472,9 @@
 }
 
 .ctaRow {
-  padding: 0 0 16px;
+  margin-bottom: 14px;
+  padding: 0 0 12px;
+  border-bottom: 1px solid var(--color-separator);
 }
 
 .ctaButton {
@@ -275,25 +482,69 @@
   width: 100%;
   height: 36px;
   align-items: center;
-  justify-content: center;
-  gap: 8px;
-  border: 1px solid var(--color-border-interactive);
+  justify-content: flex-start;
+  overflow: hidden;
+  border: 1px solid transparent;
   border-radius: 8px;
-  background: var(--color-surface);
+  background: color-mix(in oklch, var(--color-brand) 12%, transparent);
+  padding: 0;
   color: var(--color-text);
   font-size: 0.8125rem;
   font-weight: 650;
   text-decoration: none;
-  transition: color 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+  white-space: nowrap;
+  transition:
+    color 150ms var(--ease-out),
+    background-color 150ms var(--ease-out),
+    border-color 150ms var(--ease-out);
 }
 
-.ctaButton:hover {
-  border-color: var(--color-brand-bright);
-  background: color-mix(in oklch, var(--color-text) 4%, var(--color-surface));
-  color: var(--color-text);
+@media (hover: hover) and (pointer: fine) {
+  .ctaButton:hover {
+    background: color-mix(in oklch, var(--color-brand) 18%, transparent);
+    color: var(--color-text);
+  }
 }
 
-.ctaButton svg { color: var(--color-brand-text); }
+.ctaButton svg {
+  flex-shrink: 0;
+  color: var(--color-brand-text);
+}
+
+.ctaIconSlot {
+  display: inline-flex;
+  width: 45px;
+  height: 100%;
+  flex: 0 0 45px;
+  align-items: center;
+  justify-content: center;
+}
+
+/* AuthInterceptModal renders <Upload /> directly inside .ctaButton without .ctaIconSlot. */
+.ctaButton > svg {
+  margin: 0 15.5px;
+}
+
+.ctaLabel,
+.ctaButton > span:not(.ctaIconSlot) {
+  overflow: hidden;
+  white-space: nowrap;
+  opacity: 1;
+  transform: translateX(0);
+  transition:
+    opacity 160ms var(--ease-out) 60ms,
+    transform 160ms var(--ease-out) 60ms;
+}
+
+.collapsed .ctaLabel,
+.collapsed .ctaButton > span:not(.ctaIconSlot) {
+  opacity: 0;
+  transform: translateX(-4px);
+  pointer-events: none;
+  transition:
+    opacity 100ms var(--ease-out) 0ms,
+    transform 100ms var(--ease-out) 0ms;
+}
 
 .ctaButton:focus-visible,
 .ctaButtonIcon:focus-visible {
@@ -311,11 +562,16 @@
   border-radius: 8px;
   background: transparent;
   color: var(--color-text-muted);
-  transition: color 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+  transition:
+    color 150ms var(--ease-out),
+    background-color 150ms var(--ease-out),
+    border-color 150ms var(--ease-out);
 }
-.ctaButtonIcon:hover {
-  background: color-mix(in oklch, var(--color-text) 6%, transparent);
-  color: var(--color-text);
+@media (hover: hover) and (pointer: fine) {
+  .ctaButtonIcon:hover {
+    background: color-mix(in oklch, var(--color-text) 6%, transparent);
+    color: var(--color-text);
+  }
 }
 
 .contributeLinkIcon {
@@ -332,41 +588,82 @@
 .contributeLinkIcon:hover { border-color: var(--color-brand-bright); color: var(--color-text); }
 
 .accountPill {
+  position: relative;
   display: flex;
+  width: 100%;
   min-width: 0;
+  height: 40px;
   align-items: center;
   border: 1px solid var(--color-separator);
   border-radius: 7px;
   overflow: hidden;
-  transition: filter 0.15s ease, background 0.15s ease;
+  transition:
+    height 220ms var(--ease-out),
+    filter 150ms var(--ease-out),
+    background-color 150ms var(--ease-out);
 }
-.accountPill:hover { filter: brightness(1.04); }
+
+@media (hover: hover) and (pointer: fine) {
+  .accountPill:hover {
+    filter: brightness(1.04);
+  }
+}
+
+.accountPillSignedIn {
+  height: 40px;
+}
+
+.collapsed .accountPillSignedIn {
+  height: 76px;
+}
 
 .accountLink {
   display: flex;
   min-width: 0;
-  min-height: 34px;
+  height: 38px;
   flex: 1;
   align-items: center;
-  gap: 7px;
-  padding: 3px 8px 3px 4px;
+  gap: 9.5px;
+  overflow: hidden;
+  padding: 0 8px 0 9.5px;
   font-size: 0.75rem;
   font-weight: 650;
+  white-space: nowrap;
   -webkit-user-drag: none;
   text-decoration: none;
   color: inherit;
-  transition: background 0.15s ease;
+  transition: background-color 150ms var(--ease-out);
 }
-.accountLink:hover { background: color-mix(in oklch, currentColor 5%, transparent); }
+
+.accountPillSignedIn .accountLink {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  padding-right: 40px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .accountLink:hover {
+    background: color-mix(in oklch, currentColor 5%, transparent);
+  }
+}
 
 .logoutForm {
+  position: absolute;
+  right: 0;
+  bottom: 0;
   display: flex;
-  flex: 0 0 auto;
+  width: 34px;
+  height: 38px;
+  transition:
+    width 220ms var(--ease-out),
+    height 220ms var(--ease-out);
 }
 
 .logoutBtn {
   display: inline-flex;
-  width: 34px;
+  width: 100%;
   height: 100%;
   align-items: center;
   justify-content: center;
@@ -376,35 +673,97 @@
   background: transparent;
   border: none;
   border-left: 1px solid color-mix(in oklch, currentColor 20%, transparent);
+  border-top: 1px solid transparent;
   cursor: pointer;
-  transition: opacity 0.15s ease, background 0.15s ease;
+  transition:
+    opacity 150ms var(--ease-out),
+    background-color 150ms var(--ease-out),
+    border-color 150ms var(--ease-out);
 }
 
-.logoutBtn:hover {
-  opacity: 1;
-  background: color-mix(in oklch, currentColor 10%, transparent);
+@media (hover: hover) and (pointer: fine) {
+  .logoutBtn:hover {
+    opacity: 1;
+    background: color-mix(in oklch, currentColor 10%, transparent);
+  }
 }
 
-.roleMarker { display: grid; min-width: 26px; height: 26px; place-items: center; border-radius: 999px; background: rgb(0 0 0 / 0.14); padding: 0 4px; font-size: 0.625rem; font-weight: 800; }
-.accountName { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: 0.9; }
+.roleMarker { display: grid; width: 26px; min-width: 26px; height: 26px; flex-shrink: 0; place-items: center; border-radius: 999px; background: rgb(0 0 0 / 0.14); padding: 0 4px; font-size: 0.625rem; font-weight: 800; }
+.accountName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0.9;
+  transform: translateX(0);
+  transition:
+    opacity 160ms var(--ease-out) 60ms,
+    transform 160ms var(--ease-out) 60ms;
+}
 
-.collapsed .workspaceNav { justify-items: center; border-bottom: 0; padding-bottom: 0; }
-.collapsed .workspaceAction { width: 32px; justify-content: center; padding: 0; }
-.collapsed .workspaceLabel, .collapsed .revisionBadge { display: none; }
-.collapsed .bottomBlock { align-items: center; }
-.collapsed .accountArea { display: flex; flex-direction: column; align-items: center; gap: 8px; padding-top: 10px; }
+.collapsed .workspaceLabel,
+.collapsed .accountName {
+  opacity: 0;
+  transform: translateX(-4px);
+  pointer-events: none;
+  transition:
+    opacity 100ms var(--ease-out) 0ms,
+    transform 100ms var(--ease-out) 0ms;
+}
+
+.collapsed .revisionBadge {
+  opacity: 0;
+  transform: translate3d(-4px, -50%, 0);
+  pointer-events: none;
+  transition:
+    opacity 100ms var(--ease-out) 0ms,
+    transform 100ms var(--ease-out) 0ms;
+}
+
+.collapsed .accountArea { padding-top: 10px; }
 .collapsed .accountActions { flex-direction: column; justify-content: center; gap: 8px; margin-bottom: 0; }
 .collapsed .accountActions button, .collapsed .accountActions a { flex: 0 0 28px; }
 .collapsed .staffFooterActions { align-items: center; }
-.collapsed .ctaRow { padding: 0 0 16px; display: flex; justify-content: center; }
-.collapsed .utilityRow { grid-template-columns: 36px; width: 36px; justify-content: center; padding: 10px 0; }
+.collapsed .ctaRow { padding: 0 0 16px; }
 /* utilityTile spans are always hidden — tiles are icon-only in all states */
 .utilityRow span { display: none; }
-.collapsed .accountPill { flex-direction: column; }
-.collapsed .accountLink { width: 34px; min-height: 34px; justify-content: center; padding: 3px; }
-.collapsed .accountName { display: none; }
-.collapsed .logoutBtn { width: 100%; height: 34px; border-left: none; border-top: 1px solid color-mix(in oklch, currentColor 20%, transparent); }
+.collapsed .accountPillSignedIn .accountLink { padding-right: 9.5px; }
+.collapsed .logoutForm { width: 100%; height: 36px; }
+.collapsed .logoutBtn { border-left-color: transparent; border-top-color: color-mix(in oklch, currentColor 20%, transparent); }
 
 @media (prefers-reduced-motion: reduce) {
-  .sidebar, .collapseButton, .workspaceAction, .filterChip, .contributeButton, .accountLink { transition: none; }
+  .sidebar,
+  .sidebarInner,
+  .collapseButton,
+  .workspaceAction,
+  .ctaButton,
+  .ctaButtonIcon,
+  .utilityRow,
+  .utilityTile,
+  .accountPill,
+  .accountLink,
+  .logoutForm,
+  .logoutBtn,
+  .filterChip,
+  .disclosure svg,
+  .searchLabel,
+  .contributeStrip {
+    transition: none;
+  }
+
+  .brandName,
+  .workspaceLabel,
+  .workspaceNavLabel,
+  .revisionBadge,
+  .ctaLabel,
+  .ctaButton > span:not(.ctaIconSlot),
+  .accountName,
+  .comingLater {
+    transform: none;
+    transition: opacity 100ms var(--ease-out);
+  }
+
+  .collapsed .revisionBadge {
+    transform: translateY(-50%);
+  }
 }
