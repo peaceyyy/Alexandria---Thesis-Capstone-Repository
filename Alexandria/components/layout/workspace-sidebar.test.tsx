@@ -15,6 +15,7 @@ describe("WorkspaceSidebar", () => {
     render(<WorkspaceSidebar role={null} />);
 
     expect(screen.getByRole("link", { name: /browse research/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /alexandria credits/i })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /my submissions/i })).not.toBeInTheDocument();
     expect(screen.getByText(/coming later/i)).toBeInTheDocument();
   });

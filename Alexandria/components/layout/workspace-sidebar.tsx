@@ -17,7 +17,7 @@ import {
   Users,
 } from "lucide-react";
 import FaqModal from "./faq-modal";
-import MaintainersModal from "./maintainers-modal";
+import CreditsModal from "@/components/credits/credits-modal";
 import type { UserRole } from "@/lib/auth/auth-contract";
 import { logoutAction } from "@/lib/auth/actions";
 import { getRoleDisplay } from "@/lib/auth/role-display";
@@ -49,11 +49,13 @@ function SidebarContent({
   isCollapsed = false,
   onToggleCollapse,
   onNavigate,
+  onOpenCredits,
 }: WorkspaceSidebarProps & {
   className?: string;
   isCollapsed?: boolean;
   onToggleCollapse?: () => void;
   onNavigate?: () => void;
+  onOpenCredits: () => void;
 }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -74,7 +76,6 @@ function SidebarContent({
   const adminUsersActive =
     pathname === "/admin/users" || pathname.startsWith("/admin/users/");
   const [faqOpen, setFaqOpen] = useState(false);
-  const [maintainersOpen, setMaintainersOpen] = useState(false);
 
   return (
     <>
@@ -202,15 +203,12 @@ function SidebarContent({
 
       <div className={styles.bottomBlock}>
         <div className={styles.utilityRow}>
-          <ActionTooltip label="Alexandria maintainers" side="top">
+          <ActionTooltip label="Alexandria credits" side="top">
             <button
               type="button"
               className={styles.utilityTile}
-              aria-label="Alexandria maintainers"
-              onClick={() => {
-                setMaintainersOpen(true);
-                onNavigate?.();
-              }}
+              aria-label="Alexandria credits"
+              onClick={onOpenCredits}
             >
               <Users size={15} aria-hidden />
             </button>
@@ -260,7 +258,6 @@ function SidebarContent({
       </div>
     </aside>
     <FaqModal isOpen={faqOpen} onOpenChange={setFaqOpen} />
-    <MaintainersModal isOpen={maintainersOpen} onOpenChange={setMaintainersOpen} />
     </>
   );
 }
@@ -271,19 +268,26 @@ export function WorkspaceSidebar(props: WorkspaceSidebarProps) {
   const [storedLegacyCollapsed] = useLocalStorageValue(LEGACY_STORAGE_KEY);
   const isCollapsed = (storedCollapsed ?? storedLegacyCollapsed) === "1";
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [creditsOpen, setCreditsOpen] = useState(false);
 
   const toggleCollapse = () => {
     setStoredCollapsed(isCollapsed ? "0" : "1");
   };
 
+  const handleOpenCredits = () => {
+    setDrawerOpen(false);
+    setCreditsOpen(true);
+  };
+
   return (
     <>
-      <SidebarContent {...props} className="hidden xl:flex xl:flex-col" isCollapsed={isCollapsed} onToggleCollapse={toggleCollapse} />
+      <SidebarContent {...props} className="hidden xl:flex xl:flex-col" isCollapsed={isCollapsed} onToggleCollapse={toggleCollapse} onOpenCredits={handleOpenCredits} />
       <Dialog open={drawerOpen} onOpenChange={setDrawerOpen}>
         <DialogContent className="!left-0 !top-0 h-dvh w-[min(22rem,calc(100%-2rem))] !max-w-none !translate-x-0 !translate-y-0 gap-0 overflow-y-auto rounded-none border-r border-[var(--color-separator)] bg-[var(--color-bg)] p-0 text-[var(--color-text)]">
-          <SidebarContent {...props} className="border-0 px-5 pt-3 pb-5" onNavigate={() => setDrawerOpen(false)} />
+          <SidebarContent {...props} className="border-0 px-5 pt-3 pb-5" onNavigate={() => setDrawerOpen(false)} onOpenCredits={handleOpenCredits} />
         </DialogContent>
       </Dialog>
+      <CreditsModal isOpen={creditsOpen} onOpenChange={setCreditsOpen} />
       <button
         type="button"
         onClick={() => setDrawerOpen(true)}

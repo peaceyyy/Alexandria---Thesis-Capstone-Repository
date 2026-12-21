@@ -2,10 +2,8 @@
 
 import { GitHubMark } from "@/components/ui/github-mark";
 import { ActionTooltip } from "@/components/ui/tooltip";
+import { ALEXANDRIA_GITHUB_URL } from "@/lib/credits";
 import { cn } from "@/lib/utils";
-
-const ALEXANDRIA_GITHUB_URL =
-  "https://github.com/peaceyyy/Alexandria---Thesis-Capstone-Repository";
 
 /**
  * Accessible external repository link with explicit new-tab announcement and
