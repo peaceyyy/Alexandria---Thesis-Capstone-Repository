@@ -725,8 +725,6 @@
 .collapsed .accountActions button, .collapsed .accountActions a { flex: 0 0 28px; }
 .collapsed .staffFooterActions { align-items: center; }
 .collapsed .ctaRow { padding: 0 0 16px; }
-/* utilityTile spans are always hidden — tiles are icon-only in all states */
-.utilityRow span { display: none; }
 .collapsed .accountPillSignedIn .accountLink { padding-right: 9.5px; }
 .collapsed .logoutForm { width: 100%; height: 36px; }
 .collapsed .logoutBtn { border-left-color: transparent; border-top-color: color-mix(in oklch, currentColor 20%, transparent); }
