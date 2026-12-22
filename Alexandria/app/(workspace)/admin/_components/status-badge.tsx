@@ -27,12 +27,14 @@ function isWorkflowStatus(status: AdminStatus): status is ReviewStatus {
 export function StatusBadge({
   status,
   quietSettled = false,
+  publicReleaseEnabled = false,
 }: {
   status: AdminStatus;
   quietSettled?: boolean;
+  publicReleaseEnabled?: boolean;
 }) {
   if (isWorkflowStatus(status)) {
-    return <WorkflowStatus status={status} emphasis={quietSettled ? "quiet" : "standard"} />;
+    return <WorkflowStatus status={status} emphasis={quietSettled ? "quiet" : "standard"} publicReleaseEnabled={publicReleaseEnabled} />;
   }
 
   const { label, className } = ACCOUNT_STATUS_MAP[status];

@@ -28,7 +28,7 @@ describe("ReviewDecisionActions", () => {
     render(
       <ReviewDecisionActions
         status="for_review"
-        role="moderator"
+        role="admin"
         onDecision={onDecision}
       />,
     );
@@ -51,7 +51,7 @@ describe("ReviewDecisionActions", () => {
     render(
       <ReviewDecisionActions
         status="for_review"
-        role="moderator"
+        role="admin"
         onDecision={onDecision}
       />,
     );
@@ -74,7 +74,7 @@ describe("ReviewDecisionActions", () => {
     render(
       <ReviewDecisionActions
         status="accepted"
-        role="moderator"
+        role="admin"
         onDecision={onDecision}
       />,
     );
@@ -111,6 +111,36 @@ describe("ReviewDecisionActions", () => {
     await user.click(within(dialog).getByRole("button", { name: /^move to trash$/i }));
 
     expect(onDecision).toHaveBeenCalledWith("trashed");
+  });
+
+  it("explains University-only approval when publicReleaseEnabled is true and keeps moderators read-only", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(
+      <ReviewDecisionActions
+        publicReleaseEnabled
+        status="for_review"
+        role="moderator"
+        onDecision={vi.fn()}
+      />,
+    );
+
+    expect(
+      screen.getByText(/moderators can leave review comments but cannot change submission status/i),
+    ).toBeInTheDocument();
+
+    rerender(
+      <ReviewDecisionActions
+        publicReleaseEnabled
+        status="for_review"
+        role="admin"
+        onDecision={vi.fn()}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: /approve this submission/i }));
+    expect(
+      screen.getByText(/approves the study for university-only access/i),
+    ).toBeInTheDocument();
   });
 });
 

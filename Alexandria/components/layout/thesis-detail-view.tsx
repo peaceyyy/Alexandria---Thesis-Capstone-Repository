@@ -4,6 +4,7 @@ import DetailsSidebar from "@/components/layout/details-sidebar";
 import { RecommendationsPreview } from "@/components/layout/recommendations-preview";
 import { BackLink } from "@/components/ui/back-link";
 import { ResearchAreaChip } from "@/components/ui/research-area-chip";
+import { StudyProgressLabel } from "@/components/ui/study-progress-label";
 
 type ThesisDetailViewProps = {
   thesis: ThesisDetail;
@@ -99,13 +100,15 @@ export function ThesisDetailView({
           </div>
           <div className="mt-3 flex flex-wrap gap-2 text-xs">
             <span className="rounded-full border border-[var(--color-separator-mid)] bg-[var(--color-surface-alt)] px-2.5 py-1 font-semibold text-[var(--color-text-muted)]">
-              {thesis.project_progress === "completed" ? "Completed" : "Work in progress"}
+              <StudyProgressLabel progress={thesis.project_progress} publicReleased={thesis.publicReleased} showAccess={thesis.reviewStatus === "accepted"} />
             </span>
             {thesis.proposal_approved_on && (
               <span className="rounded-full border border-[var(--color-separator)] px-2.5 py-1 text-[var(--color-text-muted)]">
-                Thesis 1 approved {thesis.proposal_approved_on}
+                {thesis.study_type === "capstone" ? "Capstone 1 approved" : "Thesis 1 approved"} {thesis.proposal_approved_on}
               </span>
             )}
+            {thesis.completed_on && <span className="rounded-full border border-[var(--color-separator)] px-2.5 py-1 text-[var(--color-text-muted)]">Final defense {thesis.completed_on}</span>}
+            {thesis.conference_presented_on && <span className="rounded-full border border-[var(--color-separator)] px-2.5 py-1 text-[var(--color-text-muted)]">Conference presented {thesis.conference_presented_on}</span>}
           </div>
 
           {(thesis.teaser_thumbnail || (thesis.study_type === "capstone" && thesis.deployment_link)) && (
@@ -140,7 +143,7 @@ export function ThesisDetailView({
                   : "mt-3 inline-flex rounded-full border border-[var(--color-chip-green-bd)] bg-[var(--color-chip-green-bg)] px-2.5 py-1 text-xs font-semibold text-[var(--color-chip-green-text)]"
               }
             >
-              {ownerStatus === "for_review" ? "Under review" : "Published"}
+              {ownerStatus === "for_review" ? "Under review" : thesis.publicReleased !== undefined ? "Accepted" : "Published"}
             </p>
           )}
           <div className="mt-6">

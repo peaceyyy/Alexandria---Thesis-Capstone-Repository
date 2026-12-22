@@ -1,8 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import dynamic from "next/dynamic";
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import {
   ChevronLeft,
   ChevronRight,
@@ -15,6 +14,8 @@ import {
 } from "lucide-react";
 import { DEPARTMENTS } from "@/lib/domain/departments";
 import type { ProjectProgress } from "@/lib/domain/progress-policy";
+import { StudyProgressLabel } from "@/components/ui/study-progress-label";
+import type { setSchoolPublicRelease } from "@/lib/services/school-review-service";
 import { ReviewableField } from "@/components/review/reviewable-field";
 import {
   ReviewDecisionActions,
@@ -24,6 +25,8 @@ import { ReviewAuditTimeline } from "@/components/review/review-audit-timeline";
 import { CommentSidePanel } from "@/components/review/comment-side-panel";
 import { useToast } from "@/components/ui/toast-provider";
 import { BackLink } from "@/components/ui/back-link";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { getCurrentCalendarDate } from "@/lib/upload/submission-validation";
 import {
   getResearchAreaLabel,
   parseResearchAreaIds,
@@ -101,8 +104,10 @@ type AdminMetadataDraft = {
   title: string;
   department: string;
   studyType: "thesis" | "capstone";
-  projectProgress: ProjectProgress;
+  projectProgress: ProjectProgress | null;
   proposalApprovedOn: string;
+  completedOn: string;
+  conferencePresentedOn: string;
   publicationDate: string;
   publicationLink: string;
   deploymentLink: string;
@@ -123,6 +128,8 @@ function createAdminMetadataDraft(
     studyType: submission.studyType,
     projectProgress: submission.projectProgress,
     proposalApprovedOn: submission.proposalApprovedOn ?? "",
+    completedOn: submission.completedOn ?? "",
+    conferencePresentedOn: submission.conferencePresentedOn ?? "",
     publicationDate: submission.publicationDate ?? "",
     publicationLink: submission.publicationLink ?? "",
     deploymentLink: submission.deploymentLink ?? "",
@@ -135,17 +142,24 @@ function createAdminMetadataDraft(
   };
 }
 
-function toAdminMetadataValues(draft: AdminMetadataDraft): Partial<SubmitThesisInput> {
+function toAdminMetadataValues(draft: AdminMetadataDraft, publicReleaseEnabled: boolean): Partial<SubmitThesisInput> {
+  const isCompleted = draft.projectProgress === "completed";
+  const isThesis = draft.studyType === "thesis";
+  const dropCompletionFields = publicReleaseEnabled && !isCompleted;
   return {
     title: draft.title.trim(),
     department: draft.department,
     study_type: draft.studyType,
-    project_progress: draft.projectProgress,
+    project_progress: draft.projectProgress ?? undefined,
     proposal_approved_on: draft.proposalApprovedOn,
+    ...(publicReleaseEnabled ? {
+      completed_on: isCompleted ? draft.completedOn : "",
+      conference_presented_on: isCompleted && isThesis ? draft.conferencePresentedOn : "",
+    } : {}),
     publication_date: draft.publicationDate,
     publication_link: draft.publicationLink.trim(),
-    deployment_link: draft.studyType === "capstone" ? draft.deploymentLink.trim() || undefined : undefined,
-    conference: draft.conference.trim(),
+    deployment_link: !dropCompletionFields && draft.studyType === "capstone" ? draft.deploymentLink.trim() : "",
+    conference: dropCompletionFields || (publicReleaseEnabled && !isThesis) ? "" : draft.conference.trim(),
     research_area: serializeResearchAreaIds(draft.researchAreaIds),
     tags: draft.tags
       .split(",")
@@ -250,6 +264,7 @@ function Chip({
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 export type ReviewDetailActions = {
+  setPublicRelease?: typeof setSchoolPublicRelease;
   addReviewComment: typeof addReviewComment;
   deleteReviewComment?: typeof deleteReviewComment;
   getReviewSubmission: typeof getReviewSubmission;
@@ -279,17 +294,24 @@ export function ReviewDetailClient({
   canCommentOverride?: boolean;
   actions?: ReviewDetailActions;
 }) {
-  const reviewActions = actions ?? {
-    addReviewComment,
-    deleteReviewComment,
-    getReviewSubmission,
-    setReviewStatus,
-    finalizeReviewAcceptance,
-    adminUpdateSubmissionMetadata,
-    adminReplaceSubmissionPdf,
-    replaceTeaserThumbnail,
-  };
+  const reviewActions = useMemo<ReviewDetailActions>(
+    () =>
+      actions ?? {
+        addReviewComment,
+        deleteReviewComment,
+        getReviewSubmission,
+        setReviewStatus,
+        finalizeReviewAcceptance,
+        adminUpdateSubmissionMetadata,
+        adminReplaceSubmissionPdf,
+        replaceTeaserThumbnail,
+      },
+    [actions],
+  );
   const [submission, setSubmission] = useState(initialSubmission);
+  const publicReleaseEnabled = submission.publicReleased !== undefined;
+  const [confirmedReleaseVersion, setConfirmedReleaseVersion] = useState<string | null>(null);
+  const releaseConfirmed = Boolean(submission.releaseVersion && confirmedReleaseVersion === submission.releaseVersion);
   const { showToast } = useToast();
   const [actionError, setActionError] = useState<string | null>(null);
   const [isActionPending, setIsActionPending] = useState(false);
@@ -303,6 +325,39 @@ export function ReviewDetailClient({
   );
   const [adminCorrectionReason, setAdminCorrectionReason] = useState("");
   const [showDiscardDirectEdit, setShowDiscardDirectEdit] = useState(false);
+  const [showWithdrawConfirm, setShowWithdrawConfirm] = useState(false);
+  const today = getCurrentCalendarDate();
+
+  async function handlePublicRelease(makePublic: boolean) {
+    if (!reviewActions.setPublicRelease) return;
+    setIsActionPending(true);
+    setActionError(null);
+    try {
+      const result = await reviewActions.setPublicRelease({ thesisId: submission.id, makePublic, evidenceConfirmed: releaseConfirmed, expectedVersion: submission.releaseVersion });
+      if (result.error || !result.data) {
+        setActionError(result.error?.message ?? "Public access could not be changed.");
+        return;
+      }
+      setSubmission(result.data);
+      setConfirmedReleaseVersion(null);
+      setShowWithdrawConfirm(false);
+      showToast(
+        makePublic
+          ? {
+              title: "Public access granted.",
+              description: "This study and its final PDF are now visible to everyone, including guests.",
+            }
+          : {
+              title: "Public access withdrawn.",
+              description: "This study has returned to University-only access on new requests.",
+            },
+      );
+    } catch {
+      setActionError("Public access could not be changed. Reload the submission to confirm its status.");
+    } finally {
+      setIsActionPending(false);
+    }
+  }
 
   const handleAddComment = useCallback(
     async (fieldKey: ReviewFieldKey, comment: string) => {
@@ -334,7 +389,7 @@ export function ReviewDetailClient({
       setSubmission(refreshResult.data);
       setIsActionPending(false);
     },
-    [submission.id],
+    [reviewActions, submission.id],
   );
 
   const handleDeleteComment = useCallback(
@@ -411,6 +466,7 @@ export function ReviewDetailClient({
       setIsActionPending(false);
     },
     [
+      reviewActions,
       showToast,
       submission.fieldComments,
       submission.id,
@@ -445,14 +501,22 @@ export function ReviewDetailClient({
         );
       }
 
+      const withdrewPublicAccess = Boolean(submission.publicReleased && !result.data.publicReleased);
       setSubmission(result.data);
-      showToast({
-        title: "Submission metadata corrected.",
-        description: "The correction was recorded without changing its review status.",
-      });
+      showToast(
+        withdrewPublicAccess
+          ? {
+              title: "Metadata corrected; public access withdrawn.",
+              description: "Re-verify the updated evidence to release this study publicly again.",
+            }
+          : {
+              title: "Submission metadata corrected.",
+              description: "The correction was recorded without changing its review status.",
+            },
+      );
       return null;
     },
-    [showToast, submission.id],
+    [reviewActions, showToast, submission.id, submission.publicReleased],
   );
 
   const handleAdminTeaserReplace = useCallback(
@@ -469,7 +533,7 @@ export function ReviewDetailClient({
       setSubmission(result.data);
       showToast({ title: file ? "Teaser thumbnail replaced." : "Teaser thumbnail removed." });
     },
-    [showToast, submission.id],
+    [reviewActions, showToast, submission.id],
   );
 
   const handleAdminPdfReplace = useCallback(
@@ -487,12 +551,22 @@ export function ReviewDetailClient({
         setActionError(result.error?.message ?? "The thesis PDF could not be updated.");
         return;
       }
+      const withdrewPublicAccess = Boolean(submission.publicReleased && !result.data.publicReleased);
       setSubmission(result.data);
-      showToast({
-        title: hadExistingPdf ? "Primary PDF replaced." : "Primary PDF attached.",
-      });
+      showToast(
+        withdrewPublicAccess
+          ? {
+              title: hadExistingPdf
+                ? "Primary PDF replaced; public access withdrawn."
+                : "Primary PDF attached; public access withdrawn.",
+              description: "Re-verify the updated PDF and evidence before releasing this study publicly again.",
+            }
+          : {
+              title: hadExistingPdf ? "Primary PDF replaced." : "Primary PDF attached.",
+            },
+      );
     },
-    [reviewActions, showToast, submission.id, submission.primaryFile],
+    [reviewActions, showToast, submission.id, submission.primaryFile, submission.publicReleased],
   );
 
   const updateAdminDraft = <Key extends keyof AdminMetadataDraft>(
@@ -512,10 +586,33 @@ export function ReviewDetailClient({
     setIsAdminDirectEditing(true);
   };
 
+  const initialAdminDraft = createAdminMetadataDraft(submission);
   const hasAdminDraftChanges =
-    JSON.stringify(adminDraft) !==
-      JSON.stringify(createAdminMetadataDraft(submission)) ||
+    JSON.stringify(adminDraft) !== JSON.stringify(initialAdminDraft) ||
     adminCorrectionReason.trim().length > 0;
+  const draftConferenceValue =
+    !publicReleaseEnabled || (adminDraft.studyType === "thesis" && adminDraft.projectProgress === "completed")
+      ? adminDraft.conference.trim()
+      : "";
+  const draftDeploymentLinkValue =
+    adminDraft.studyType === "capstone" && (!publicReleaseEnabled || adminDraft.projectProgress === "completed")
+      ? adminDraft.deploymentLink.trim()
+      : "";
+  const willRevokePublicRelease = Boolean(
+    isAdminDirectEditing
+      && submission.publicReleased
+      && (
+        adminDraft.studyType !== initialAdminDraft.studyType
+        || adminDraft.projectProgress !== initialAdminDraft.projectProgress
+        || adminDraft.proposalApprovedOn !== initialAdminDraft.proposalApprovedOn
+        || (adminDraft.projectProgress === "completed" ? adminDraft.completedOn : "") !== initialAdminDraft.completedOn
+        || (adminDraft.studyType === "thesis" && adminDraft.projectProgress === "completed" ? adminDraft.conferencePresentedOn : "")
+          !== initialAdminDraft.conferencePresentedOn
+        || draftConferenceValue !== initialAdminDraft.conference.trim()
+        || draftDeploymentLinkValue
+          !== (initialAdminDraft.studyType === "capstone" ? initialAdminDraft.deploymentLink.trim() : "")
+      ),
+  );
 
   const requestExitAdminDirectEdit = () => {
     if (hasAdminDraftChanges) {
@@ -534,7 +631,7 @@ export function ReviewDetailClient({
   };
 
   const handleAdminDirectSave = async () => {
-    const values = toAdminMetadataValues(adminDraft);
+    const values = toAdminMetadataValues(adminDraft, publicReleaseEnabled);
 
     if (!values.title?.trim() || !values.abstract?.trim()) {
       setActionError("Title and abstract are required before saving.");
@@ -724,11 +821,12 @@ export function ReviewDetailClient({
                   label={backLabel}
                   className="h-8 min-h-8 border border-[var(--color-separator-mid)] bg-[var(--color-surface-alt)] px-3"
                 />
-                <ReviewStatusIndicator status={submission.reviewStatus} />
+                <ReviewStatusIndicator status={submission.reviewStatus} publicReleaseEnabled={publicReleaseEnabled} />
               </div>
 
               {/* Decision actions */}
               <ReviewDecisionActions
+                publicReleaseEnabled={publicReleaseEnabled}
                 status={submission.reviewStatus}
                 role={viewerRole}
                 onDecision={handleDecision}
@@ -745,6 +843,26 @@ export function ReviewDetailClient({
                     .pendingRevisionCommentCount
                 }
               />
+              {publicReleaseEnabled && reviewActions.setPublicRelease && canCommentOverride && submission.reviewStatus === "accepted" && submission.projectProgress === "completed" && (
+                <section className="flex flex-col gap-3 text-sm">
+                  <StudyProgressLabel progress={submission.projectProgress} publicReleased={submission.publicReleased} />
+                  {!submission.publicReleased && <label className="flex items-start gap-2 text-xs leading-5 text-[var(--color-text-muted)]">
+                    <input type="checkbox" checked={releaseConfirmed} onChange={(event) => setConfirmedReleaseVersion(event.target.checked ? submission.releaseVersion ?? null : null)} disabled={isActionPending || isAdminDirectEditing} />
+                    {submission.studyType === "thesis" ? "I verified the actual conference presentation, final PDF and permission to share it publicly." : "I verified actual capstone deployment, the final PDF and permission to share it publicly."}
+                  </label>}
+                  <button type="button" className="rounded-md border border-[var(--color-separator-mid)] px-3 py-2 font-semibold disabled:opacity-50"
+                    disabled={isActionPending || isAdminDirectEditing || (!submission.publicReleased && !releaseConfirmed)}
+                    onClick={() => {
+                      if (submission.publicReleased) {
+                        setShowWithdrawConfirm(true);
+                      } else {
+                        void handlePublicRelease(true);
+                      }
+                    }}>
+                    {submission.publicReleased ? "Withdraw public access" : "Make public"}
+                  </button>
+                </section>
+              )}
 
               <div
                 style={{
@@ -787,7 +905,7 @@ export function ReviewDetailClient({
                   submission.reviewStatus === "for_review"
                     ? "Pending"
                     : submission.reviewStatus === "accepted"
-                      ? "Approved"
+                      ? publicReleaseEnabled ? "Accepted" : "Approved"
                       : submission.reviewStatus === "flagged"
                         ? "Flagged"
                         : "Trashed"
@@ -913,6 +1031,14 @@ export function ReviewDetailClient({
                     <p className="mt-1 text-sm leading-6 text-[var(--color-text-muted)]">
                       You are editing the submission in place. Saving keeps its current review status and records a before-and-after audit entry.
                     </p>
+                    {willRevokePublicRelease && (
+                      <p
+                        role="alert"
+                        className="mt-2 rounded-md border border-[var(--color-chip-red-bd)] bg-[var(--color-chip-red-bg)] px-3 py-2 text-xs font-medium leading-5 text-[var(--color-chip-red-text)]"
+                      >
+                        Saving these changes will withdraw Public access and return this study to University-only until staff re-verify the updated evidence.
+                      </p>
+                    )}
                   </div>
                   <div className="flex items-center gap-2">
                     <button
@@ -1034,16 +1160,40 @@ export function ReviewDetailClient({
               >
                 <ReviewableField fieldKey="project_progress" label="Progress" comments={fieldComments("project_progress")} isActive={activeCommentField === "project_progress"} onCommentIconClick={handleCommentIconClick}>
                   {isAdminDirectEditing ? (
-                    <select value={adminDraft.projectProgress} onChange={(event) => updateAdminDraft("projectProgress", event.target.value as ProjectProgress)} className="min-h-[42px] w-full rounded-md border border-[var(--color-separator-mid)] bg-[var(--color-surface)] px-3 text-sm text-[var(--color-text)] outline-none focus:border-[var(--color-brand-bright)]/60">
+                    <select value={adminDraft.projectProgress ?? ""} onChange={(event) => updateAdminDraft("projectProgress", event.target.value === "" ? null : (event.target.value as ProjectProgress))} className="min-h-[42px] w-full rounded-md border border-[var(--color-separator-mid)] bg-[var(--color-surface)] px-3 text-sm text-[var(--color-text)] outline-none focus:border-[var(--color-brand-bright)]/60">
+                      {adminDraft.projectProgress === null && <option value="">Progress unverified — choose one</option>}
                       <option value="in_progress">Work in progress</option>
                       <option value="completed">Completed</option>
                     </select>
-                  ) : <p style={{ margin: 0, fontSize: 14, fontWeight: 500, color: "var(--color-text)" }}>{submission.projectProgress === "completed" ? "Completed" : "Work in progress"}</p>}
+                  ) : <StudyProgressLabel progress={submission.projectProgress} publicReleased={submission.publicReleased} showAccess={submission.reviewStatus === "accepted"} />}
                 </ReviewableField>
                 <ReviewableField fieldKey="proposal_approved_on" label="Proposal Approval Date" comments={fieldComments("proposal_approved_on")} isActive={activeCommentField === "proposal_approved_on"} onCommentIconClick={handleCommentIconClick}>
-                  {isAdminDirectEditing ? <DatePicker value={adminDraft.proposalApprovedOn} onChange={(value) => updateAdminDraft("proposalApprovedOn", value)} /> : <p style={{ margin: 0, fontSize: 14, fontWeight: 500, color: "var(--color-text)" }}>{submission.proposalApprovedOn ?? "Not provided"}</p>}
+                  {isAdminDirectEditing ? <DatePicker label="proposal approval date" max={today} value={adminDraft.proposalApprovedOn} onChange={(value) => updateAdminDraft("proposalApprovedOn", value)} /> : <p style={{ margin: 0, fontSize: 14, fontWeight: 500, color: "var(--color-text)" }}>{submission.proposalApprovedOn ?? "Not provided"}</p>}
                 </ReviewableField>
               </div>
+
+              {publicReleaseEnabled && <div className="grid grid-cols-2 gap-2.5">
+                <ReviewableField fieldKey="completed_on" label="Final Defense Date" comments={fieldComments("completed_on")} isActive={activeCommentField === "completed_on"} onCommentIconClick={handleCommentIconClick}>
+                  {isAdminDirectEditing ? (
+                    <>
+                      <DatePicker label="final defense date" max={today} clearable={adminDraft.projectProgress !== "completed"} disabled={adminDraft.projectProgress !== "completed"} value={adminDraft.completedOn} onChange={(value) => updateAdminDraft("completedOn", value)} />
+                      {adminDraft.projectProgress !== "completed" && (
+                        <p className="mt-1 text-xs text-[var(--color-text-muted)]">Will be cleared when saved as Work in progress.</p>
+                      )}
+                    </>
+                  ) : <p style={{ margin: 0, fontSize: 14, fontWeight: 500, color: "var(--color-text)" }}>{submission.completedOn ?? "Not provided"}</p>}
+                </ReviewableField>
+                {(isAdminDirectEditing ? adminDraft.studyType : submission.studyType) === "thesis" && <ReviewableField fieldKey="conference_presented_on" label="Conference Presentation Date" comments={fieldComments("conference_presented_on")} isActive={activeCommentField === "conference_presented_on"} onCommentIconClick={handleCommentIconClick}>
+                  {isAdminDirectEditing ? (
+                    <>
+                      <DatePicker label="conference presentation date" max={today} clearable disabled={adminDraft.projectProgress !== "completed"} value={adminDraft.conferencePresentedOn} onChange={(value) => updateAdminDraft("conferencePresentedOn", value)} />
+                      {adminDraft.projectProgress !== "completed" && (
+                        <p className="mt-1 text-xs text-[var(--color-text-muted)]">Will be cleared when saved as Work in progress.</p>
+                      )}
+                    </>
+                  ) : <p style={{ margin: 0, fontSize: 14, fontWeight: 500, color: "var(--color-text)" }}>{submission.conferencePresentedOn ?? "Not provided"}</p>}
+                </ReviewableField>}
+              </div>}
 
               {/* Row 3: Publication Date + Conference */}
               <div
@@ -1062,11 +1212,14 @@ export function ReviewDetailClient({
                 >
                   {isAdminDirectEditing ? (
                     <DatePicker
+                      label="publication date"
+                      max={today}
+                      clearable={publicReleaseEnabled}
                       value={adminDraft.publicationDate}
                       onChange={(value) => updateAdminDraft("publicationDate", value)}
                     />
                   ) : (
-                    <p style={{ margin: 0, fontSize: 14, fontWeight: 500, color: "var(--color-text)" }}>{submission.publicationDate}</p>
+                    <p style={{ margin: 0, fontSize: 14, fontWeight: 500, color: "var(--color-text)" }}>{submission.publicationDate || "Not provided"}</p>
                   )}
                 </ReviewableField>
 
@@ -1078,11 +1231,22 @@ export function ReviewDetailClient({
                   onCommentIconClick={handleCommentIconClick}
                 >
                   {isAdminDirectEditing ? (
-                    <input
-                      value={adminDraft.conference}
-                      onChange={(event) => updateAdminDraft("conference", event.target.value)}
-                      className="min-h-[42px] w-full rounded-md border border-[var(--color-separator-mid)] bg-[var(--color-surface)] px-3 text-sm text-[var(--color-text)] outline-none focus:border-[var(--color-brand-bright)]/60"
-                    />
+                    <>
+                      <input
+                        value={adminDraft.conference}
+                        onChange={(event) => updateAdminDraft("conference", event.target.value)}
+                        disabled={publicReleaseEnabled && (adminDraft.studyType !== "thesis" || adminDraft.projectProgress !== "completed")}
+                        className="min-h-[42px] w-full rounded-md border border-[var(--color-separator-mid)] bg-[var(--color-surface)] px-3 text-sm text-[var(--color-text)] outline-none focus:border-[var(--color-brand-bright)]/60 disabled:cursor-not-allowed disabled:opacity-50"
+                      />
+                      {publicReleaseEnabled && adminDraft.studyType !== "thesis" && (
+                        <p className="mt-1 text-xs text-[var(--color-text-muted)]">
+                          {adminDraft.conference.trim() ? "Not applicable for capstones — will be cleared on save." : "Not applicable for capstones."}
+                        </p>
+                      )}
+                      {publicReleaseEnabled && adminDraft.studyType === "thesis" && adminDraft.projectProgress !== "completed" && (
+                        <p className="mt-1 text-xs text-[var(--color-text-muted)]">Will be cleared when saved as Work in progress.</p>
+                      )}
+                    </>
                   ) : (
                     <p style={{ margin: 0, fontSize: 14, fontWeight: 500, color: "var(--color-text)" }}>{submission.conference ?? "Not provided"}</p>
                   )}
@@ -1137,14 +1301,19 @@ export function ReviewDetailClient({
                   onCommentIconClick={handleCommentIconClick}
                 >
                   {isAdminDirectEditing ? (
-                    <input
-                      type="url"
-                      value={adminDraft.deploymentLink}
-                      onChange={(event) => updateAdminDraft("deploymentLink", event.target.value)}
-                      disabled={adminDraft.studyType !== "capstone"}
-                      placeholder="https://"
-                      className="min-h-[42px] w-full rounded-md border border-[var(--color-separator-mid)] bg-[var(--color-surface)] px-3 text-sm text-[var(--color-text)] outline-none placeholder:text-[var(--color-placeholder)] focus:border-[var(--color-brand-bright)]/60 disabled:cursor-not-allowed disabled:opacity-50"
-                    />
+                    <>
+                      <input
+                        type="url"
+                        value={adminDraft.deploymentLink}
+                        onChange={(event) => updateAdminDraft("deploymentLink", event.target.value)}
+                        disabled={adminDraft.studyType !== "capstone" || (publicReleaseEnabled && adminDraft.projectProgress !== "completed")}
+                        placeholder="https://"
+                        className="min-h-[42px] w-full rounded-md border border-[var(--color-separator-mid)] bg-[var(--color-surface)] px-3 text-sm text-[var(--color-text)] outline-none placeholder:text-[var(--color-placeholder)] focus:border-[var(--color-brand-bright)]/60 disabled:cursor-not-allowed disabled:opacity-50"
+                      />
+                      {publicReleaseEnabled && adminDraft.studyType === "capstone" && adminDraft.projectProgress !== "completed" && (
+                        <p className="mt-1 text-xs text-[var(--color-text-muted)]">Will be cleared when saved as Work in progress.</p>
+                      )}
+                    </>
                   ) : submission.deploymentLink ? (
                     <a href={submission.deploymentLink} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-sm text-[var(--color-brand-bright)] hover:underline">
                       <ExternalLink size={12} aria-hidden />
@@ -1554,6 +1723,17 @@ export function ReviewDetailClient({
         }
         isDeleting={isActionPending}
         onClose={() => setActiveCommentField(null)}
+      />
+
+      <ConfirmDialog
+        open={showWithdrawConfirm}
+        title="Withdraw public access?"
+        description="Guests will lose access to this study and its PDF on new requests. The record will remain accepted for University-only access until staff re-release it."
+        confirmLabel="Withdraw public access"
+        confirmIntent="destructive"
+        isSubmitting={isActionPending}
+        onCancel={() => setShowWithdrawConfirm(false)}
+        onConfirm={() => void handlePublicRelease(false)}
       />
     </div>
   );

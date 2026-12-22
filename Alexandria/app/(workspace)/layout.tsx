@@ -3,13 +3,16 @@ import { getCurrentUser } from "@/lib/services/auth-service";
 import { listOwnSubmissions } from "@/lib/services/review-service";
 import { countFlaggedSchoolSubmissions } from "@/lib/services/school-submission-service";
 import { isSchoolThesisUploadEnabled } from "@/lib/services/school-thesis-upload-config";
+import { isSchoolThesisBrowseEnabled } from "@/lib/services/school-thesis-browse";
+import { isSchoolPublicReleaseEnabled } from "@/lib/services/school-postgres-config";
 
 export default async function WorkspaceLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
-  const [userResult, isSchoolUploadEnabled] = await Promise.all([
+  const [userResult, isSchoolUploadEnabled, isSchoolBrowseEnabled] = await Promise.all([
     getCurrentUser(),
     isSchoolThesisUploadEnabled(),
+    isSchoolThesisBrowseEnabled(),
   ]);
   const user = userResult.data;
 
@@ -29,6 +32,7 @@ export default async function WorkspaceLayout({
       role={user?.role ?? null}
       profileName={user?.profile_name ?? null}
       isSchoolUploadEnabled={isSchoolUploadEnabled}
+      publicReleaseEnabled={isSchoolBrowseEnabled && isSchoolPublicReleaseEnabled()}
       flaggedSubmissionCount={flaggedSubmissionCount}
     >
       {children}

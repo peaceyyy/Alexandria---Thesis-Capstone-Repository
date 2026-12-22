@@ -36,6 +36,7 @@ type WorkspaceSidebarProps = {
   profileName?: string | null;
   flaggedSubmissionCount?: number;
   isSchoolUploadEnabled?: boolean;
+  publicReleaseEnabled?: boolean;
 };
 
 const STORAGE_KEY = "alex:public-sidebar-collapsed";
@@ -69,6 +70,7 @@ function SidebarContent({
   onToggleCollapse,
   onNavigate,
   onOpenCredits,
+  onOpenFaq,
 }: WorkspaceSidebarProps & {
   className?: string;
   isCollapsed?: boolean;
@@ -76,6 +78,7 @@ function SidebarContent({
   onToggleCollapse?: () => void;
   onNavigate?: () => void;
   onOpenCredits: () => void;
+  onOpenFaq: () => void;
 }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -117,7 +120,6 @@ function SidebarContent({
   const isSchoolReviewActive = activeHref === "/school/review";
   const isAdminDashboardActive = activeHref === "/admin/dashboard";
   const isAdminUsersActive = activeHref === "/admin/users";
-  const [faqOpen, setFaqOpen] = useState(false);
 
   const handleNavClick = (event: MouseEvent<HTMLAnchorElement>, href: string) => {
     const isModifiedClick =
@@ -322,10 +324,7 @@ function SidebarContent({
                 type="button"
                 className={styles.utilityTile}
                 aria-label="Frequently asked questions"
-                onClick={() => {
-                  setFaqOpen(true);
-                  onNavigate?.();
-                }}
+                onClick={onOpenFaq}
               >
                 <HelpCircle size={15} aria-hidden />
               </button>
@@ -375,7 +374,6 @@ function SidebarContent({
         </button>
       )}
     </aside>
-    <FaqModal isOpen={faqOpen} onOpenChange={setFaqOpen} />
     </TooltipProvider>
   );
 }
@@ -387,6 +385,7 @@ export function WorkspaceSidebar(props: WorkspaceSidebarProps) {
   const isCollapsed = (storedCollapsed ?? storedLegacyCollapsed) === "1";
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [creditsOpen, setCreditsOpen] = useState(false);
+  const [faqOpen, setFaqOpen] = useState(false);
 
   const toggleCollapse = () => {
     setStoredCollapsed(isCollapsed ? "0" : "1");
@@ -397,18 +396,24 @@ export function WorkspaceSidebar(props: WorkspaceSidebarProps) {
     setCreditsOpen(true);
   };
 
+  const handleOpenFaq = () => {
+    setDrawerOpen(false);
+    setFaqOpen(true);
+  };
+
   return (
     <>
-      <SidebarContent {...props} className="hidden xl:flex xl:flex-col" isCollapsed={isCollapsed} onToggleCollapse={toggleCollapse} onOpenCredits={handleOpenCredits} />
+      <SidebarContent {...props} className="hidden xl:flex xl:flex-col" isCollapsed={isCollapsed} onToggleCollapse={toggleCollapse} onOpenCredits={handleOpenCredits} onOpenFaq={handleOpenFaq} />
       <Dialog open={drawerOpen} onOpenChange={setDrawerOpen}>
         <DialogContent
           variant="drawer-left"
           className="overflow-y-auto border-[var(--color-separator)] bg-[var(--color-bg)] p-0 text-[var(--color-text)]"
         >
-          <SidebarContent {...props} isDrawer className="border-0" onNavigate={() => setDrawerOpen(false)} onOpenCredits={handleOpenCredits} />
+          <SidebarContent {...props} isDrawer className="border-0" onNavigate={() => setDrawerOpen(false)} onOpenCredits={handleOpenCredits} onOpenFaq={handleOpenFaq} />
         </DialogContent>
       </Dialog>
       <CreditsModal isOpen={creditsOpen} onOpenChange={setCreditsOpen} />
+      <FaqModal isOpen={faqOpen} onOpenChange={setFaqOpen} publicReleaseEnabled={props.publicReleaseEnabled} />
       <button
         type="button"
         onClick={() => setDrawerOpen(true)}

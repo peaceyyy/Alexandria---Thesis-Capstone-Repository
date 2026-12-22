@@ -1,11 +1,11 @@
 import {
   CheckCircle2,
+  EyeOff,
   FileText,
-  Flag,
+  Globe,
   MessageSquare,
   Pencil,
   RotateCcw,
-  Trash2,
 } from "lucide-react";
 import type { ReviewAuditEvent, ReviewAuditEventType } from "./types";
 import styles from "./review-audit-timeline.module.css";
@@ -20,6 +20,8 @@ const EVENT_CONFIG: Record<
   comment_added:     { icon: MessageSquare, dotClass: styles.iconDotComment },
   comment_addressed: { icon: CheckCircle2,  dotClass: styles.iconDotStatus },
   status_changed:    { icon: CheckCircle2,  dotClass: styles.iconDotStatus },
+  public_released:   { icon: Globe,         dotClass: styles.iconDotStatus },
+  public_withdrawn:  { icon: EyeOff,        dotClass: styles.iconDotFlagged },
   metadata_edited:   { icon: Pencil,        dotClass: styles.iconDotEdit },
   pdf_replaced:      { icon: FileText,      dotClass: styles.iconDotEdit },
   resubmitted:       { icon: RotateCcw,     dotClass: styles.iconDotFlagged },

@@ -4,6 +4,8 @@ import { notFound, redirect } from "next/navigation";
 import { FileText, Plus } from "lucide-react";
 import { SubmissionBanner } from "@/components/layout/submission-banner";
 import { WorkflowStatus } from "@/components/ui/workflow-status";
+import { StudyProgressLabel } from "@/components/ui/study-progress-label";
+import { isSchoolPublicReleaseEnabled } from "@/lib/services/school-postgres-config";
 import { getCurrentUser } from "@/lib/services/auth-service";
 import { listOwnSchoolSubmissions } from "@/lib/services/school-submission-service";
 import { isSchoolThesisUploadEnabled } from "@/lib/services/school-thesis-upload-config";
@@ -57,7 +59,9 @@ export default async function SchoolSubmissionsPage() {
                   My Submissions
                 </h1>
                 <p className="mt-1 max-w-2xl text-sm text-[var(--color-text-muted)]">
-                  Moderators review each submission and may leave comments if revisions are needed. Check back here for status updates and feedback.
+                  {isSchoolPublicReleaseEnabled() && userResult.data.role === "admin"
+                    ? "New administrator submissions are accepted automatically. Check back here for your studies and their access status."
+                    : "Moderators review each submission and may leave comments if revisions are needed. Check back here for status updates and feedback."}
                 </p>
               </div>
               <Link
@@ -69,7 +73,11 @@ export default async function SchoolSubmissionsPage() {
               </Link>
             </div>
 
-            <div className="mt-6 space-y-2.5 text-xs">
+            {isSchoolPublicReleaseEnabled() ? <div className="mt-6 space-y-2 text-xs text-[var(--color-text-muted)]">
+              <p><strong>Work in progress</strong> · Thesis 1 or Capstone 1 proposal approved. University only after review.</p>
+              <p><strong>Completed</strong> · Final defense passed. University only after review.</p>
+              <p><strong>Public</strong> · Staff verified release requirements. Available to everyone.</p>
+            </div> : <div className="mt-6 space-y-2.5 text-xs">
               <div className="flex items-start gap-2.5">
                 <span
                   className="mt-[0.42rem] h-2 w-2 shrink-0 rounded-full bg-[var(--color-success)]"
@@ -94,7 +102,7 @@ export default async function SchoolSubmissionsPage() {
                   — Approved proposals (such as Thesis 1) not yet published or presented. Visible only to signed-in USC members once approved.
                 </p>
               </div>
-            </div>
+            </div>}
 
             {submissionsResult.error ? (
               <div
@@ -140,7 +148,7 @@ export default async function SchoolSubmissionsPage() {
                         )}
                         <p className="mt-1 text-xs text-[var(--color-text-muted)]">
                           {item.department} · {item.studyType === "capstone" ? "Capstone" : "Thesis"} ·{" "}
-                          {item.projectProgress === "completed" ? "Completed" : "Work in progress"} ·{" "}
+                          <StudyProgressLabel progress={item.projectProgress} publicReleased={item.publicReleased} showAccess={item.reviewStatus === "accepted"} /> ·{" "}
                           {item.year} · {item.hasPrimaryPdf ? "PDF attached" : "No PDF"}
                           {submittedAt ? ` · Submitted ${submittedAt}` : ""}
                         </p>
@@ -152,7 +160,7 @@ export default async function SchoolSubmissionsPage() {
                           </p>
                         )}
                       </div>
-                      <WorkflowStatus status={item.reviewStatus} size="compact" emphasis="quiet" />
+                      <WorkflowStatus status={item.reviewStatus} size="compact" emphasis="quiet" publicReleaseEnabled={item.publicReleased !== undefined} />
                     </Link>
                   );
                 })}

@@ -78,6 +78,7 @@ const CONFIRM_COPY: Record<
 // ─── Props ────────────────────────────────────────────────────────────────────
 
 interface ReviewDecisionActionsProps {
+  publicReleaseEnabled?: boolean;
   /** Current review status of the submission. */
   status: ReviewStatus;
   /** Current reviewer's role — controls which controls are visible. */
@@ -96,13 +97,14 @@ interface ReviewDecisionActionsProps {
   pendingRevisionCommentCount?: number;
 }
 
-export function ReviewStatusIndicator({ status }: { status: ReviewStatus }) {
-  return <WorkflowStatus status={status} size="compact" />;
+export function ReviewStatusIndicator({ status, publicReleaseEnabled }: { status: ReviewStatus; publicReleaseEnabled?: boolean }) {
+  return <WorkflowStatus status={status} size="compact" publicReleaseEnabled={publicReleaseEnabled} />;
 }
 
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export function ReviewDecisionActions({
+  publicReleaseEnabled = false,
   status,
   role,
   onDecision,
@@ -154,7 +156,9 @@ export function ReviewDecisionActions({
             body: "This will return the submission to the pending review queue for a fresh moderator decision.",
             actionLabel: "Restore to Review",
           }
-        : CONFIRM_COPY[pendingDecision]
+        : pendingDecision === "accepted" && publicReleaseEnabled
+          ? { ...CONFIRM_COPY.accepted, body: "This approves the study for University-only access. Public release requires separate staff verification." }
+          : CONFIRM_COPY[pendingDecision]
     : null;
   const confirmIcon = confirmCopy?.icon === "trash"
     ? <Trash2 size={13} aria-hidden />

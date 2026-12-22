@@ -1,11 +1,15 @@
 // @vitest-environment jsdom
 
 import "@testing-library/jest-dom/vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import Link from "next/link";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { StudyProgressLabel } from "@/components/ui/study-progress-label";
 import type { ReviewSubmission } from "@/lib/services/types";
 import { ReviewDetailClient, type ReviewDetailActions } from "./review-detail-client";
+
+const showToastMock = vi.fn();
 
 vi.mock("next/link", () => ({
   default: ({ children, ...props }: React.ComponentProps<"a">) => (
@@ -14,7 +18,7 @@ vi.mock("next/link", () => ({
 }));
 
 vi.mock("@/components/ui/toast-provider", () => ({
-  useToast: () => ({ showToast: vi.fn() }),
+  useToast: () => ({ showToast: showToastMock }),
 }));
 
 vi.mock("@/lib/services/review-service", () => ({
@@ -281,5 +285,195 @@ describe("ReviewDetailClient", () => {
 
     expect(screen.getByText("replacement.pdf")).toBeInTheDocument();
     expect(screen.getByText(/replace pdf/i)).toBeInTheDocument();
+  });
+
+  it("asks confirmation before withdrawing public access, emits toasts, and warns on PDF replacement withdrawal", async () => {
+    showToastMock.mockReset();
+    const user = userEvent.setup();
+    const released = makeSubmission({
+      reviewStatus: "accepted",
+      projectProgress: "completed",
+      completedOn: "2026-02-01",
+      publicReleased: true,
+      releaseVersion: "v1",
+      fieldComments: [],
+    });
+    const setPublicRelease = vi.fn(async () => ({
+      data: { ...released, publicReleased: false, releaseVersion: "v2" },
+      error: null,
+    }));
+    const adminReplaceSubmissionPdf = vi.fn(async () => ({
+      data: { ...released, publicReleased: false, releaseVersion: "v3" },
+      error: null,
+    }));
+
+    const { rerender } = render(
+      <ReviewDetailClient
+        initialSubmission={released}
+        viewerRole="admin"
+        viewerId="admin-1"
+        actions={{
+          addReviewComment: vi.fn(),
+          getReviewSubmission: vi.fn(),
+          setReviewStatus: vi.fn(),
+          finalizeReviewAcceptance: vi.fn(),
+          adminUpdateSubmissionMetadata: vi.fn(),
+          setPublicRelease,
+          adminReplaceSubmissionPdf,
+        }}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: /withdraw public access/i }));
+    expect(setPublicRelease).not.toHaveBeenCalled();
+
+    const dialog = screen.getByRole("dialog", { name: /withdraw public access/i });
+    await user.click(within(dialog).getByRole("button", { name: /withdraw public access/i }));
+
+    await waitFor(() => {
+      expect(setPublicRelease).toHaveBeenCalledWith(
+        expect.objectContaining({ thesisId: 7, makePublic: false }),
+      );
+    });
+    expect(showToastMock).toHaveBeenCalledWith(
+      expect.objectContaining({ title: expect.stringMatching(/public access withdrawn/i) }),
+    );
+
+    // Re-render as released and verify PDF replace toast warns about withdrawal.
+    showToastMock.mockReset();
+    rerender(
+      <ReviewDetailClient
+        key="re-released"
+        initialSubmission={released}
+        viewerRole="admin"
+        viewerId="admin-1"
+        actions={{
+          addReviewComment: vi.fn(),
+          getReviewSubmission: vi.fn(),
+          setReviewStatus: vi.fn(),
+          finalizeReviewAcceptance: vi.fn(),
+          adminUpdateSubmissionMetadata: vi.fn(),
+          setPublicRelease,
+          adminReplaceSubmissionPdf,
+        }}
+      />,
+    );
+
+    const replaceInput = screen.getByText(/replace pdf/i).closest("label")!.querySelector('input[type="file"]') as HTMLInputElement;
+    await user.upload(replaceInput, new File(["%PDF-1.4 updated"], "new.pdf", { type: "application/pdf" }));
+
+    await waitFor(() => {
+      expect(showToastMock).toHaveBeenCalledWith(
+        expect.objectContaining({ title: expect.stringMatching(/public access withdrawn/i) }),
+      );
+    });
+  });
+
+  it("sends empty string deployment_link when an admin clears it in Direct Edit", async () => {
+    const user = userEvent.setup();
+    const capstone = makeSubmission({
+      studyType: "capstone",
+      projectProgress: "completed",
+      completedOn: "2026-02-01",
+      deploymentLink: "https://demo.example.org",
+      publicReleased: false,
+      fieldComments: [],
+    });
+    const adminUpdateSubmissionMetadata = vi.fn(async () => ({
+      data: { ...capstone, deploymentLink: null },
+      error: null,
+    }));
+
+    render(
+      <ReviewDetailClient
+        initialSubmission={capstone}
+        viewerRole="admin"
+        viewerId="admin-1"
+        actions={{
+          addReviewComment: vi.fn(),
+          getReviewSubmission: vi.fn(),
+          setReviewStatus: vi.fn(),
+          finalizeReviewAcceptance: vi.fn(),
+          adminUpdateSubmissionMetadata,
+        }}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: /edit submission metadata/i }));
+    fireEvent.change(screen.getByDisplayValue("https://demo.example.org"), { target: { value: "" } });
+    fireEvent.change(screen.getByLabelText(/audit reason/i), { target: { value: "Removed dead link" } });
+    await user.click(screen.getByRole("button", { name: /save metadata/i }));
+
+    await waitFor(() => {
+      expect(adminUpdateSubmissionMetadata).toHaveBeenCalledWith(
+        expect.objectContaining({
+          values: expect.objectContaining({ deployment_link: "" }),
+        }),
+      );
+    });
+  }, 10000);
+
+  it("omits University only on Progress unverified and stops Enter/Space from navigating a parent link", async () => {
+    const onLinkClick = vi.fn((event: React.MouseEvent) => event.preventDefault());
+
+    render(
+      <Link href="/school/theses/1" onClick={onLinkClick}>
+        <StudyProgressLabel progress={null} publicReleased={false} showAccess />
+      </Link>,
+    );
+
+    expect(screen.getByText("Progress unverified")).toBeInTheDocument();
+    expect(screen.queryByText(/university only/i)).not.toBeInTheDocument();
+
+    const infoIcon = screen.getByRole("img", { name: /academic progress has not been verified/i });
+    infoIcon.focus();
+    const enterEvent = fireEvent.keyDown(infoIcon, { key: "Enter" });
+    expect(enterEvent).toBe(false);
+    const spaceEvent = fireEvent.keyDown(infoIcon, { key: " " });
+    expect(spaceEvent).toBe(false);
+    expect(onLinkClick).not.toHaveBeenCalled();
+  });
+
+  it("avoids false-positive revocation warnings on capstone conference, disables non-applicable Direct Edit fields, and labels collapsed accepted dot Accepted", async () => {
+    const releasedCapstone = makeSubmission({
+      reviewStatus: "accepted",
+      studyType: "capstone",
+      projectProgress: "completed",
+      completedOn: "2026-02-01",
+      conference: null,
+      publicReleased: true,
+      fieldComments: [],
+    });
+
+    render(
+      <ReviewDetailClient
+        initialSubmission={releasedCapstone}
+        viewerRole="admin"
+        viewerId="admin-1"
+        actions={{
+          addReviewComment: vi.fn(),
+          getReviewSubmission: vi.fn(),
+          setReviewStatus: vi.fn(),
+          finalizeReviewAcceptance: vi.fn(),
+          adminUpdateSubmissionMetadata: vi.fn(),
+        }}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /collapse review panel/i }));
+    expect(screen.getByLabelText("Status: accepted")).toHaveAttribute("title", "Accepted");
+
+    fireEvent.click(screen.getByRole("button", { name: /expand review panel/i }));
+    fireEvent.click(screen.getByRole("button", { name: /edit submission metadata/i }));
+
+    expect(screen.getByText("Not applicable for capstones.")).toBeInTheDocument();
+    expect(screen.queryByText(/saving these changes will withdraw public access/i)).not.toBeInTheDocument();
+
+    // Switching to Work in progress disables Final Defense Date with a clear note and triggers the revocation alert.
+    const progressSelect = screen.getByDisplayValue("Completed");
+    fireEvent.change(progressSelect, { target: { value: "in_progress" } });
+    expect(await screen.findByRole("button", { name: /select final defense date/i })).toBeDisabled();
+    expect(screen.getAllByText(/will be cleared when saved as work in progress/i).length).toBeGreaterThan(0);
+    expect(screen.getByRole("alert")).toHaveTextContent(/saving these changes will withdraw public access/i);
   });
 });

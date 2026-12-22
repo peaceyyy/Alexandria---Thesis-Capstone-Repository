@@ -8,6 +8,7 @@ import { isDepartment, type Department } from "@/lib/domain/departments";
 import { isResearchAreaId, type ResearchAreaId } from "@/lib/domain/research-areas";
 import { listReviewSubmissions } from "@/lib/services/review-service";
 import { getSchoolAdminDashboardSnapshot } from "@/lib/services/school-admin-dashboard-service";
+import { isSchoolPublicReleaseEnabled } from "@/lib/services/school-postgres-config";
 import { listSchoolReviewSubmissions } from "@/lib/services/school-review-service";
 import { isSchoolThesisUploadEnabled } from "@/lib/services/school-thesis-upload-config";
 import type { ReviewSearchScope, ReviewStatus } from "@/lib/services/types";
@@ -152,6 +153,7 @@ export default async function AdminDashboardPage({
       viewerRole={viewer.role}
       reviewBasePath={schoolUploadEnabled ? "/school/review" : "/admin/review"}
       supportsAdviserSearch={schoolUploadEnabled}
+      publicReleaseEnabled={schoolUploadEnabled && isSchoolPublicReleaseEnabled()}
     />
   );
 }

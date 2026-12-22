@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { StatusBadge } from "@/app/(workspace)/admin/_components/status-badge";
+import { StudyProgressLabel } from "@/components/ui/study-progress-label";
+import { isSchoolPublicReleaseEnabled } from "@/lib/services/school-postgres-config";
 import { getCurrentUser } from "@/lib/services/auth-service";
 import { listSchoolReviewSubmissions } from "@/lib/services/school-review-service";
 import { isSchoolThesisUploadEnabled } from "@/lib/services/school-thesis-upload-config";
@@ -69,10 +71,11 @@ export default async function SchoolReviewQueuePage({
   });
 
   const items = listResult.data ?? [];
+  const publicReleaseEnabled = isSchoolPublicReleaseEnabled();
   const statusTabs: Array<{ value: QueueStatusFilter; label: string }> = [
     { value: "for_review", label: "Under review" },
     { value: "flagged", label: "Needs revision" },
-    { value: "accepted", label: "Published" },
+    { value: "accepted", label: publicReleaseEnabled ? "Accepted" : "Published" },
     ...(viewer.role === "admin" ? [{ value: "trashed" as const, label: "Trashed" }] : []),
     { value: "all", label: "All active" },
   ];
@@ -86,8 +89,12 @@ export default async function SchoolReviewQueuePage({
               </h1>
               <p className="mt-1 max-w-2xl text-sm text-[var(--color-text-muted)]">
                 {viewer.role === "admin"
-                  ? "Review submissions, leave field comments, and approve, flag, or trash records."
-                  : "Review submissions and leave field comments to escalate decisions to administrators."}
+                  ? publicReleaseEnabled
+                    ? "Review submissions, leave field comments, verify public release for accepted completed studies, and approve, flag, or trash records."
+                    : "Review submissions, leave field comments, and approve, flag, or trash records."
+                  : publicReleaseEnabled
+                    ? "Review submissions, leave field comments to escalate decisions to administrators, and verify public release for accepted completed studies."
+                    : "Review submissions and leave field comments to escalate decisions to administrators."}
               </p>
 
               <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
@@ -162,9 +169,10 @@ export default async function SchoolReviewQueuePage({
                         Submitted {formatDate(item.submittedAt)} · {item.commentCount} comment
                         {item.commentCount === 1 ? "" : "s"}
                       </p>
+                      {item.publicReleased !== undefined && <p className="mt-1 text-xs"><StudyProgressLabel progress={item.projectProgress} publicReleased={item.publicReleased} showAccess={item.reviewStatus === "accepted"} /></p>}
                     </div>
                     <div className="flex items-center gap-3">
-                      <StatusBadge status={item.reviewStatus} quietSettled />
+                      <StatusBadge status={item.reviewStatus} quietSettled publicReleaseEnabled={item.publicReleased !== undefined} />
                       <Link
                         href={`/school/review/${item.id}`}
                         className="inline-flex h-8 items-center rounded-md border border-[var(--color-brand-bright)]/40 bg-[var(--color-brand-bright)]/10 px-3 text-xs font-semibold text-[var(--color-brand-bright)] hover:border-[var(--color-brand-bright)]/70"

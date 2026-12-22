@@ -39,6 +39,7 @@ interface WorkflowStatusProps {
   size?: "default" | "compact";
   emphasis?: "standard" | "quiet";
   className?: string;
+  publicReleaseEnabled?: boolean;
 }
 
 /**
@@ -50,8 +51,11 @@ export function WorkflowStatus({
   size = "default",
   emphasis = "standard",
   className,
+  publicReleaseEnabled = false,
 }: WorkflowStatusProps) {
-  const { label, description, tone } = WORKFLOW_STATUS_META[status];
+  const { label, description, tone } = publicReleaseEnabled && status === "accepted"
+    ? { ...WORKFLOW_STATUS_META.accepted, label: "Accepted", description: "This submission has passed repository review." }
+    : WORKFLOW_STATUS_META[status];
   const isSettled = status === "accepted" || status === "trashed";
 
   return (

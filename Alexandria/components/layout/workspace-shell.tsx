@@ -10,12 +10,14 @@ export function WorkspaceShell({
   role,
   profileName,
   isSchoolUploadEnabled = false,
+  publicReleaseEnabled = false,
   flaggedSubmissionCount = 0,
 }: {
   children: React.ReactNode;
   role: UserRole | null;
   profileName: string | null;
   isSchoolUploadEnabled?: boolean;
+  publicReleaseEnabled?: boolean;
   flaggedSubmissionCount?: number;
 }) {
   const pathname = usePathname();
@@ -50,6 +52,7 @@ export function WorkspaceShell({
           role={role}
           profileName={profileName}
           isSchoolUploadEnabled={isSchoolUploadEnabled}
+          publicReleaseEnabled={publicReleaseEnabled}
           flaggedSubmissionCount={flaggedSubmissionCount}
         />
         <main

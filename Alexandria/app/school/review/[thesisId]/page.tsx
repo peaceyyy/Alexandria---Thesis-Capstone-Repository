@@ -10,6 +10,7 @@ import {
   finalizeSchoolReviewAcceptance,
   getSchoolReviewSubmission,
   setSchoolReviewStatus,
+  setSchoolPublicRelease,
 } from "@/lib/services/school-review-service";
 import { isSchoolThesisUploadEnabled } from "@/lib/services/school-thesis-upload-config";
 
@@ -81,6 +82,7 @@ export default async function SchoolReviewDetailPage({
           deleteReviewComment: deleteSchoolReviewComment,
           getReviewSubmission: getSchoolReviewSubmission,
           setReviewStatus: setSchoolReviewStatus,
+          setPublicRelease: setSchoolPublicRelease,
           finalizeReviewAcceptance: finalizeSchoolReviewAcceptance,
           adminUpdateSubmissionMetadata: adminUpdateSchoolSubmissionMetadata,
           adminReplaceSubmissionPdf: adminReplaceSchoolSubmissionPdf,

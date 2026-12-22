@@ -8,8 +8,10 @@ import type { PaginationMeta, ReviewStatus, ThesisCard } from "@/lib/services/ty
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { WorkflowStatus } from "@/components/ui/workflow-status";
+import { StudyProgressLabel } from "@/components/ui/study-progress-label";
 import { ResearchAreaChip } from "@/components/ui/research-area-chip";
 import { RepositorySearchBar } from "@/components/layout/repository-search-bar";
+import { ResearchGuide } from "@/components/layout/research-guide";
 import { FilterBar } from "@/components/layout/filter-bar";
 import { getSubmissionStatusLabel, getSubmissionStatusValue, SubmissionStatusFilter } from "@/components/layout/submission-status-filter";
 import { ResultUpdateProvider, useResultUpdate } from "@/components/layout/result-update-context";
@@ -26,6 +28,7 @@ type ThesesBrowserProps = {
   loadError?: string | null;
   isMySubmissions: boolean;
   isSchoolBrowse?: boolean;
+  publicReleaseEnabled?: boolean;
 };
 
 const VIEW_STORAGE_KEY = "alex:thesis-browser-view";
@@ -46,6 +49,7 @@ function ThesesBrowserInner({
   loadError = null,
   isMySubmissions,
   isSchoolBrowse = false,
+  publicReleaseEnabled = false,
 }: ThesesBrowserProps) {
   const { navigate, isPending } = useResultUpdate();
   const pathname = usePathname();
@@ -172,36 +176,39 @@ function ThesesBrowserInner({
                 </p>
               </div>
 
-              {/* Right: View Toggles */}
-              <div
-                className="inline-flex flex-shrink-0 rounded-md border border-[var(--color-separator)] bg-[var(--color-text)]/[0.02] p-0.5 self-start sm:self-auto"
-                role="group"
-                aria-label="Result density"
-              >
-                {(["comfortable", "compact"] as const).map((mode) => {
-                  const active = viewMode === mode;
-                  const label = mode === "comfortable" ? "Comfortable card view" : "Compact list view";
-                  const Icon = mode === "comfortable" ? LayoutGrid : List;
-                  return (
-                    <Button
-                      key={mode}
-                      type="button"
-                      variant="ghost"
-                      size="icon-sm"
-                      onClick={() => setStoredViewMode(mode)}
-                      aria-pressed={active}
-                      aria-label={label}
-                      title={label}
-                      className={`rounded text-[var(--color-text-muted)] h-7 w-7 ${
-                        active
-                          ? "bg-[var(--color-text)]/10 text-[var(--color-text)]"
-                          : "hover:text-[var(--color-text)]"
-                      }`}
-                    >
-                      <Icon size={14} strokeWidth={2} aria-hidden />
-                    </Button>
-                  );
-                })}
+              {/* Right: Research guide and view toggles */}
+              <div className={!isMySubmissions && publicReleaseEnabled ? "ml-auto flex shrink-0 items-center gap-2" : "contents"}>
+                {!isMySubmissions && publicReleaseEnabled && <ResearchGuide />}
+                <div
+                  className="inline-flex flex-shrink-0 rounded-md border border-[var(--color-separator)] bg-[var(--color-text)]/[0.02] p-0.5 self-start sm:self-auto"
+                  role="group"
+                  aria-label="Result density"
+                >
+                  {(["comfortable", "compact"] as const).map((mode) => {
+                    const active = viewMode === mode;
+                    const label = mode === "comfortable" ? "Comfortable card view" : "Compact list view";
+                    const Icon = mode === "comfortable" ? LayoutGrid : List;
+                    return (
+                      <Button
+                        key={mode}
+                        type="button"
+                        variant="ghost"
+                        size="icon-sm"
+                        onClick={() => setStoredViewMode(mode)}
+                        aria-pressed={active}
+                        aria-label={label}
+                        title={label}
+                        className={`rounded text-[var(--color-text-muted)] h-7 w-7 ${
+                          active
+                            ? "bg-[var(--color-text)]/10 text-[var(--color-text)]"
+                            : "hover:text-[var(--color-text)]"
+                        }`}
+                      >
+                        <Icon size={14} strokeWidth={2} aria-hidden />
+                      </Button>
+                    );
+                  })}
+                </div>
               </div>
             </div>
           </div>
@@ -249,7 +256,7 @@ function ThesesBrowserInner({
                   ? isMySubmissions && hasSubmissionStatusFilter ? "No submissions match this search and status" : isMySubmissions ? "No submissions match this search" : "No studies match this search"
                   : hasSubmissionStatusFilter ? `No submissions are ${submissionStatusLabel.toLocaleLowerCase()}`
                   : hasFilters ? "No studies match these filters"
-                  : isMySubmissions ? "No submissions yet" : "No published studies yet"}
+                  : isMySubmissions ? "No submissions yet" : publicReleaseEnabled ? "No studies available yet" : "No published studies yet"}
               </h3>
               <p className="max-w-sm text-sm text-[var(--color-text-muted)]">
                 {queryText
@@ -257,7 +264,7 @@ function ThesesBrowserInner({
                   : hasSubmissionStatusFilter ? "Try a different status or clear the status filter."
                   : hasFilters ? "Try changing or clearing one of your filters."
                   : isMySubmissions ? "Your submitted research will appear here."
-                  : "Published research will appear here once it is available."}
+                  : publicReleaseEnabled ? "Research will appear here once it is available to you." : "Published research will appear here once it is available."}
               </p>
               {(queryText || hasFilters || hasSubmissionStatusFilter) && (
                 <div className="mt-4 flex flex-wrap justify-center gap-2">
@@ -353,12 +360,13 @@ function ThesesBrowserInner({
                         <p className="mt-0.5 font-semibold text-[var(--color-text)]">{item.year}</p>
                       </div>
                       {workflowStatus && (
-                        <WorkflowStatus status={workflowStatus} size="compact" emphasis="quiet" />
+                        <WorkflowStatus status={workflowStatus} size="compact" emphasis="quiet" publicReleaseEnabled={item.publicReleased !== undefined} />
                       )}
                     </div>
                     <h2 className="line-clamp-2 text-[17px] font-extrabold leading-snug text-[var(--color-text)]">
                       {item.title}
                     </h2>
+                    {item.publicReleased !== undefined && <div className="text-xs font-semibold"><StudyProgressLabel progress={item.project_progress} publicReleased={item.publicReleased} showAccess={!workflowStatus || workflowStatus === "accepted"} /></div>}
                     <p className="line-clamp-3 text-[13px] leading-relaxed text-[var(--color-text-muted)]">
                       {item.abstract_preview}
                     </p>
@@ -384,13 +392,14 @@ function ThesesBrowserInner({
                           </p>
                         </div>
                         {workflowStatus && (
-                          <WorkflowStatus status={workflowStatus} size="compact" emphasis="quiet" />
+                          <WorkflowStatus status={workflowStatus} size="compact" emphasis="quiet" publicReleaseEnabled={item.publicReleased !== undefined} />
                         )}
                       </div>
 
                       <h2 className="mt-1.5 line-clamp-2 text-[15px] font-extrabold leading-snug text-[var(--color-text)]">
                         {item.title}
                       </h2>
+                      {item.publicReleased !== undefined && <div className="mt-1 text-xs font-semibold"><StudyProgressLabel progress={item.project_progress} publicReleased={item.publicReleased} showAccess={!workflowStatus || workflowStatus === "accepted"} /></div>}
 
                       <p className="mt-1.5 line-clamp-2 text-[13px] leading-relaxed text-[var(--color-text-muted)]">
                         {item.abstract_preview}

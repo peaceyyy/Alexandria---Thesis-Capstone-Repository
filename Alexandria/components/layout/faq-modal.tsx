@@ -14,11 +14,13 @@ const faqItems = [
     question: "Who can upload a thesis?",
     answer:
       "Anyone with a valid usc.edu.ph email address can create an account to contribute. However, administrators and moderators must approve submissions before they are published.",
+    stagingAnswer: "Approved USC accounts can contribute. Staff review submissions for University-only access and separately verify the requirements for Public release.",
   },
   {
     question: "Can I download the full thesis?",
     answer:
       "Yes, guests and signed-in users can preview and download full PDFs for completed, published theses. Signing in with a @usc.edu.ph account also unlocks approved works in progress and thesis submissions.",
+    stagingAnswer: "Everyone can preview and download PDFs for Public studies. Active approved USC accounts can also access accepted Work in progress and Completed studies where a PDF is available.",
   },
   {
     question: "How are related theses found?",
@@ -34,6 +36,7 @@ const faqItems = [
     question: "Are all submissions public?",
     answer:
       "No, only approved and published theses are visible in the repository. Drafts and archived records are hidden from the public view.",
+    stagingAnswer: "Guests can view only studies that staff have released as Public. Accepted Work in progress and Completed studies are University only. Pending, flagged and archived studies are excluded from general browsing.",
   },
   {
     question: "How do I find specific research?",
@@ -45,9 +48,10 @@ const faqItems = [
 type FaqModalProps = {
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
+  publicReleaseEnabled?: boolean;
 };
 
-export default function FaqModal({ isOpen, onOpenChange }: FaqModalProps) {
+export default function FaqModal({ isOpen, onOpenChange, publicReleaseEnabled = false }: FaqModalProps) {
   const [openIndex, setOpenIndex] = useState<number | null>(null);
 
   return (
@@ -95,7 +99,7 @@ export default function FaqModal({ isOpen, onOpenChange }: FaqModalProps) {
                 >
                   <div className="overflow-hidden">
                     <p className="pt-2 pb-2 text-sm leading-relaxed text-[var(--color-text-muted)]">
-                      {item.answer}
+                      {publicReleaseEnabled ? item.stagingAnswer ?? item.answer : item.answer}
                     </p>
                   </div>
                 </div>

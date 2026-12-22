@@ -3,6 +3,7 @@ import { Inter, Khula, Geist } from "next/font/google";
 import "./globals.css";
 import { cn } from "@/lib/utils";
 import { ToastProvider } from "@/components/ui/toast-provider";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { isStagingEnvironment } from "@/lib/services/school-postgres-config";
 
 const geist = Geist({ subsets: ["latin"], variable: "--font-sans" });
@@ -53,7 +54,9 @@ export default function RootLayout({
         />
       </head>
       <body>
-        <ToastProvider>{children}</ToastProvider>
+        <ToastProvider>
+          <TooltipProvider>{children}</TooltipProvider>
+        </ToastProvider>
         {isStaging && (
           <div
             aria-label="Staging environment"

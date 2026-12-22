@@ -7,15 +7,12 @@ import { getCurrentUser } from "@/lib/services/auth-service";
 import { listOwnSubmissions } from "@/lib/services/review-service";
 import { getTheses } from "@/lib/services/thesis-service";
 import { isSchoolThesisBrowseEnabled } from "@/lib/services/school-thesis-browse";
+import { isSchoolPublicReleaseEnabled } from "@/lib/services/school-postgres-config";
 import { isSchoolThesisUploadEnabled } from "@/lib/services/school-thesis-upload-config";
 import type { MySubmissionListItem } from "@/lib/services/types";
 import { SubmissionBanner } from "@/components/layout/submission-banner";
 
 import { publicThesisSearchSchema } from "@/lib/services/search-parsers";
-
-function firstValue(value?: string | string[]) {
-  return Array.isArray(value) ? value[0] : value;
-}
 
 function mapOwnSubmission(item: MySubmissionListItem): BrowseThesisItem {
   return {
@@ -89,7 +86,6 @@ export default async function HomePage({
       ? activeError.message
       : "Research results could not be loaded. Please try again."
     : null;
-  const query = firstValue(parsed.q);
 
   return (
     <>
@@ -102,6 +98,7 @@ export default async function HomePage({
         loadError={loadError}
         isMySubmissions={showOwnSubmissions}
         isSchoolBrowse={isSchoolBrowse}
+        publicReleaseEnabled={isSchoolBrowse && isSchoolPublicReleaseEnabled()}
       />
     </>
   );

@@ -18,7 +18,9 @@ export function SubmissionBanner() {
       ? "verified"
       : params.get("published") === "1"
         ? "published"
-        : params.get("resubmitted") === "1"
+        : params.get("accepted") === "1"
+          ? "accepted"
+          : params.get("resubmitted") === "1"
           ? "resubmitted"
           : params.get("submitted") === "1"
             ? "submitted"
@@ -30,6 +32,7 @@ export function SubmissionBanner() {
     nextParams.delete("submitted");
     nextParams.delete("resubmitted");
     nextParams.delete("published");
+    nextParams.delete("accepted");
     router.replace(
       nextParams.size ? `${pathname}?${nextParams.toString()}` : pathname,
       { scroll: false },
@@ -45,7 +48,7 @@ function SubmissionToast({
   kind,
   onDismiss,
 }: {
-  kind: "verified" | "submitted" | "resubmitted" | "published";
+  kind: "verified" | "submitted" | "resubmitted" | "published" | "accepted";
   onDismiss: () => void;
 }) {
   const [isExiting, setIsExiting] = useState(false);
@@ -63,6 +66,7 @@ function SubmissionToast({
 
   const isResubmitted = kind === "resubmitted";
   const isPublished = kind === "published";
+  const isAccepted = kind === "accepted";
   const isVerified = kind === "verified";
 
   return (
@@ -109,7 +113,9 @@ function SubmissionToast({
               ? "Email verified!"
               : isPublished
                 ? "Thesis published!"
-                : isResubmitted
+                : isAccepted
+                  ? "Study accepted!"
+                  : isResubmitted
                   ? "Submitted for review."
                   : "Thesis submitted!"}
           </span>{" "}
@@ -118,7 +124,9 @@ function SubmissionToast({
               ? "Your @usc.edu.ph account is active. Welcome to Alexandria!"
               : isPublished
                 ? "This staff record is now visible in the repository."
-                : isResubmitted
+                : isAccepted
+                  ? "Your study is now available in the repository."
+                  : isResubmitted
                   ? "Editing is locked until it is flagged again."
                   : "Pending moderator review."}
           </span>

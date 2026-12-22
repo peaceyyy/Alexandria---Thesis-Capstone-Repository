@@ -136,4 +136,16 @@ describe("WorkspaceSidebar", () => {
       expect(node).toHaveAttribute("aria-hidden", "true");
     });
   });
+
+  it("keeps the FAQ modal open when launched from the mobile navigation drawer", () => {
+    render(<WorkspaceSidebar role="member" profileName="Alex" publicReleaseEnabled />);
+
+    fireEvent.click(screen.getByRole("button", { name: /open navigation/i }));
+    const drawer = screen.getByRole("dialog");
+    const faqButtons = drawer.querySelectorAll('button[aria-label="Frequently asked questions"]');
+    expect(faqButtons).toHaveLength(1);
+    fireEvent.click(faqButtons[0]);
+
+    expect(screen.getByRole("dialog", { name: /frequently asked questions/i })).toBeInTheDocument();
+  });
 });

@@ -22,6 +22,7 @@ import { DASHBOARD_QUEUE_PAGE_SIZE } from "./dashboard-constants";
 import { DataTable, type Column } from "./data-table";
 import { StatCard } from "./stat-card";
 import { StatusBadge } from "./status-badge";
+import { StudyProgressLabel } from "@/components/ui/study-progress-label";
 import type {
   AdminDashboardSnapshot,
   ReviewSearchScope,
@@ -107,7 +108,10 @@ function buildReviewQueueColumns(
     {
       key: "reviewStatus",
       header: "Status",
-      render: (row) => <StatusBadge status={row.reviewStatus} quietSettled />,
+      render: (row) => <div className="flex flex-col items-start gap-1">
+        <StatusBadge status={row.reviewStatus} quietSettled publicReleaseEnabled={row.publicReleased !== undefined} />
+        {row.publicReleased !== undefined && <StudyProgressLabel progress={row.projectProgress} publicReleased={row.publicReleased} showAccess={row.reviewStatus === "accepted"} />}
+      </div>,
     },
     {
       key: "commentCount",
@@ -143,6 +147,7 @@ export function AdminDashboardView({
   viewerRole,
   reviewBasePath = "/admin/review",
   supportsAdviserSearch = false,
+  publicReleaseEnabled = false,
 }: {
   snapshot: AdminDashboardSnapshot;
   reviewQueue: ReviewSubmissionListItem[];
@@ -157,6 +162,7 @@ export function AdminDashboardView({
   viewerRole: Extract<UserRole, "admin" | "moderator">;
   reviewBasePath?: string;
   supportsAdviserSearch?: boolean;
+  publicReleaseEnabled?: boolean;
 }) {
   const router = useRouter();
   const [isRefreshing, startRefresh] = useTransition();
@@ -169,10 +175,11 @@ export function AdminDashboardView({
     [normalizedReviewBasePath],
   );
   const largestDepartmentCount = snapshot.research_by_department[0]?.count ?? 0;
-  const visibleStatusFilters =
+  const visibleStatusFilters = (
     viewerRole === "admin"
       ? STATUS_FILTERS
-      : STATUS_FILTERS.filter((filter) => filter.value !== "trashed");
+      : STATUS_FILTERS.filter((filter) => filter.value !== "trashed")
+  ).map((filter) => publicReleaseEnabled && filter.value === "accepted" ? { ...filter, label: "Accepted" } : filter);
   const visibleSearchScopes = supportsAdviserSearch
     ? SEARCH_SCOPES
     : SEARCH_SCOPES.filter((scope) => scope.value !== "adviser");
