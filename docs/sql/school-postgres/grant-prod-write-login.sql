@@ -6,7 +6,7 @@
 --      No passwords belong in this file.
 -- Scope:
 --   - USAGE on schema alexandria_prod_db.
---   - theses: SELECT, INSERT; UPDATE on the 16 mutable columns only (excludes id,
+--   - theses: SELECT, INSERT; UPDATE on the 20 mutable columns only (excludes id,
 --     submitted_by_user_id, request_id, created_at; no DELETE/TRUNCATE).
 --   - thesis_authors, thesis_tags: SELECT, INSERT, DELETE (no UPDATE/TRUNCATE).
 --   - thesis_files: SELECT, INSERT; UPDATE (is_primary) only (no DELETE/TRUNCATE).
@@ -79,7 +79,7 @@ BEGIN
     write_login
   );
   EXECUTE format(
-    'GRANT UPDATE (title, abstract, department, year, research_area, study_type, review_status, project_progress, proposal_approved_on, publication_date, publication_link, deployment_link, conference, recommendations, lessons_learned, updated_at) ON TABLE alexandria_prod_db.theses TO %I',
+    'GRANT UPDATE (title, abstract, department, year, research_area, study_type, review_status, project_progress, proposal_approved_on, completed_on, conference_presented_on, publication_date, publication_link, deployment_link, conference, recommendations, lessons_learned, public_released_at, public_released_by, updated_at) ON TABLE alexandria_prod_db.theses TO %I',
     write_login
   );
 

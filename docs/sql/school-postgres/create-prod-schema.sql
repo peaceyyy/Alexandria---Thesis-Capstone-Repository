@@ -21,6 +21,10 @@
 --     no profile_links table is created in alexandria_prod_db.
 --   - Confirmed DDL improvement vs staging scratch: thesis_tags.thesis_id includes
 --     ON DELETE CASCADE so all 5 child tables cascade cleanly on owner-executed thesis delete.
+--   - Includes the public-release schema (completed_on, conference_presented_on,
+--     public_released_at, public_released_by, theses_public_release_check, and
+--     matching field_key/event check values). Existing DBs created from the earlier
+--     snapshot should run add-prod-public-release.sql instead.
 --   - Do not put passwords or secrets in this file.
 BEGIN;
 
@@ -41,6 +45,8 @@ CREATE TABLE alexandria_prod_db.theses (
   project_progress text
     CHECK (project_progress IN ('in_progress', 'completed')),
   proposal_approved_on date,
+  completed_on date,
+  conference_presented_on date,
   publication_date date,
   publication_link text,
   conference text,
@@ -50,8 +56,32 @@ CREATE TABLE alexandria_prod_db.theses (
   recommendations text,
   lessons_learned text,
   request_id uuid,
+  public_released_at timestamptz,
+  public_released_by uuid,
   created_at timestamptz NOT NULL DEFAULT now(),
-  updated_at timestamptz NOT NULL DEFAULT now()
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  -- A recorded release requires staff approval and evidence for the study type.
+  -- The application validates the evidence and availability of the primary PDF.
+  CONSTRAINT theses_public_release_check CHECK (
+    (public_released_at IS NULL AND public_released_by IS NULL)
+    OR (
+      public_released_at IS NOT NULL
+      AND public_released_by IS NOT NULL
+      AND review_status = 'accepted'
+      AND project_progress IS NOT DISTINCT FROM 'completed'
+      AND completed_on IS NOT NULL
+      AND completed_on <= (public_released_at AT TIME ZONE 'Asia/Manila')::date
+      AND (
+        study_type = 'capstone'
+        OR (
+          study_type = 'thesis'
+          AND conference_presented_on IS NOT NULL
+          AND conference_presented_on <= (public_released_at AT TIME ZONE 'Asia/Manila')::date
+          AND NULLIF(btrim(conference), '') IS NOT NULL
+        )
+      )
+    )
+  )
 );
 
 CREATE TABLE alexandria_prod_db.thesis_authors (
@@ -101,6 +131,8 @@ CREATE TABLE alexandria_prod_db.thesis_review_comments (
       'study_type',
       'project_progress',
       'proposal_approved_on',
+      'completed_on',
+      'conference_presented_on',
       'publication_date',
       'publication_link',
       'conference',
@@ -135,7 +167,9 @@ CREATE TABLE alexandria_prod_db.thesis_audits (
       'status_changed',
       'metadata_edited',
       'pdf_replaced',
-      'resubmitted'
+      'resubmitted',
+      'public_released',
+      'public_withdrawn'
     )),
   change_description text,
   change_details jsonb,

@@ -98,7 +98,7 @@ describe("SignUpForm", () => {
       screen.getByText("Select your USC affiliation."),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/used to verify your @usc\.edu\.ph affiliation/i),
+      screen.getByText(/currently enrolled as of this a\.y\. and active faculty/i),
     ).toBeInTheDocument();
 
     await user.type(screen.getByLabelText(/full name/i), "Alex Rivera");

@@ -2,10 +2,21 @@
 
 import { useState } from "react";
 import { Info } from "lucide-react";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { getStudyDisplayLabel, type ProjectProgress } from "@/lib/domain/progress-policy";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import {
+  getStudyDisplayLabel,
+  type ProjectProgress,
+} from "@/lib/domain/progress-policy";
 
-export function StudyProgressLabel({ progress, publicReleased, showAccess = true }: {
+export function StudyProgressLabel({
+  progress,
+  publicReleased,
+  showAccess = true,
+}: {
   progress: ProjectProgress | null | undefined;
   publicReleased?: boolean;
   showAccess?: boolean;
@@ -14,17 +25,19 @@ export function StudyProgressLabel({ progress, publicReleased, showAccess = true
   const label = getStudyDisplayLabel(progress, publicReleased);
   if (publicReleased === undefined) return <span>{label}</span>;
   const description = publicReleased
-    ? "Staff verified release requirements. Available to everyone."
+    ? "Department verified release requirements. Available to everyone."
     : progress === "completed"
-      ? "The final departmental defense has been passed. University only after review."
+      ? "Final defense passed. Visible to USC accounts only until the department verifies release requirements (e.g., conference presentation for theses, deployment for capstones)."
       : progress === "in_progress"
-        ? "The Thesis 1 or Capstone 1 proposal has been approved. University only after review."
+        ? "Proposal approved (Thesis 1 / Capstone 1). Visible to USC accounts only until completed and released by the department."
         : "Academic progress has not been verified yet. Staff must set progress before approval.";
   return (
     <span className="inline-flex flex-wrap items-center gap-1.5">
       <span>{label}</span>
       {showAccess && !publicReleased && progress != null && (
-        <span className="text-[var(--color-text-muted)]">· University only</span>
+        <span className="text-[var(--color-text-muted)]">
+          · University only
+        </span>
       )}
       <Tooltip open={open} onOpenChange={setOpen}>
         <TooltipTrigger
