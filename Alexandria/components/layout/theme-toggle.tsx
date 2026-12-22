@@ -2,6 +2,7 @@
 
 import { Moon, Sun } from "lucide-react";
 import { useEffect } from "react";
+import { flushSync } from "react-dom";
 import { useLocalStorageValue } from "@/components/layout/use-local-storage-value";
 import { ActionTooltip } from "@/components/ui/tooltip";
 
@@ -12,10 +13,10 @@ type ThemeToggleProps = {
   className?: string;
 };
 
-const THEME_TRANSITION_MS = 220;
+const THEME_TRANSITION_MS = 320;
 let fallbackTransitionTimer: number | null = null;
 
-function applyThemeWithTransition(next: Theme) {
+function applyThemeWithTransition(next: Theme, onCommit: () => void) {
   const root = document.documentElement;
   const prefersReducedMotion =
     typeof window.matchMedia === "function" &&
@@ -23,6 +24,7 @@ function applyThemeWithTransition(next: Theme) {
 
   const commit = () => {
     root.dataset.theme = next;
+    flushSync(onCommit);
   };
 
   if (prefersReducedMotion) {
@@ -64,13 +66,14 @@ export function ThemeToggle({
   const theme: Theme = storedTheme === "light" ? "light" : "dark";
 
   useEffect(() => {
-    document.documentElement.dataset.theme = theme;
+    if (document.documentElement.dataset.theme !== theme) {
+      document.documentElement.dataset.theme = theme;
+    }
   }, [theme]);
 
   function toggleTheme() {
     const next: Theme = theme === "dark" ? "light" : "dark";
-    applyThemeWithTransition(next);
-    setStoredTheme(next);
+    applyThemeWithTransition(next, () => setStoredTheme(next));
   }
 
   const label = `Switch to ${theme === "dark" ? "light" : "dark"} mode`;
