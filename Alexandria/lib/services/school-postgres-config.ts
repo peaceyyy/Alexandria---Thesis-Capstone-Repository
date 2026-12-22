@@ -97,6 +97,12 @@ export function isStagingEnvironment(): boolean {
   return process.env.DCISM_POSTGRES_SCHEMA?.trim() === "alexandria_scratch";
 }
 
+/** The public-release columns are deployed only on the staging scratch schema. */
+export function isSchoolPublicReleaseEnabled(): boolean {
+  return isStagingEnvironment()
+    && process.env.DCISM_POSTGRES_SCHEMA?.trim() === "alexandria_scratch";
+}
+
 /**
  * Resolve the DCISM PostgreSQL host and port from environment variables.
  * Blank values fall back to localhost:5432; non-empty invalid values throw.

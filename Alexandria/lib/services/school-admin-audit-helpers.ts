@@ -15,6 +15,8 @@ const VALID_AUDIT_EVENTS: readonly ReviewAuditEventType[] = [
   "comment_added",
   "comment_addressed",
   "status_changed",
+  "public_released",
+  "public_withdrawn",
   "metadata_edited",
   "pdf_replaced",
   "resubmitted",

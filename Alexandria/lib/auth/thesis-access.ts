@@ -6,6 +6,8 @@ export type ThesisAccessRecord = {
   review_status: string | null | undefined;
   project_progress: string | null | undefined;
   submitted_by_user_id?: string | null;
+  public_released_at?: string | null;
+  public_released_by?: string | null;
 };
 
 /**
@@ -16,6 +18,7 @@ export type ThesisAccessRecord = {
 export function getThesisAccess(
   record: ThesisAccessRecord,
   viewer: CurrentUser | null,
+  publicReleaseEnabled = false,
 ) {
   const isActiveViewer = Boolean(
     viewer?.id && ["member", "moderator", "admin"].includes(viewer.role),
@@ -24,11 +27,12 @@ export function getThesisAccess(
     "for_review", "flagged", "accepted", "trashed",
   ].includes(record.review_status ?? "");
   const isPublicRecord = record.review_status === "accepted"
-    && record.project_progress === "completed";
+    && record.project_progress === "completed"
+    && (!publicReleaseEnabled || Boolean(record.public_released_at && record.public_released_by));
   const canBrowse = isPublicRecord || (
     isActiveViewer
     && record.review_status === "accepted"
-    && record.project_progress === "in_progress"
+    && (record.project_progress === "in_progress" || (publicReleaseEnabled && record.project_progress === "completed"))
   );
 
   const isStaff = isActiveViewer

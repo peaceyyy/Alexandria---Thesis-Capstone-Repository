@@ -28,6 +28,8 @@ export type ReviewFieldKey =
   | "study_type"
   | "project_progress"
   | "proposal_approved_on"
+  | "completed_on"
+  | "conference_presented_on"
   | "publication_date"
   | "publication_link"
   | "conference"
@@ -61,6 +63,8 @@ export const REVIEW_FIELD_LABEL: Record<ReviewFieldKey, string> = {
   study_type: "Study Type",
   project_progress: "Progress",
   proposal_approved_on: "Proposal Approval Date",
+  completed_on: "Final Defense Date",
+  conference_presented_on: "Conference Presentation Date",
   publication_date: "Publication Date",
   publication_link: "Publication Link",
   conference: "Conference",
@@ -113,7 +117,9 @@ export type ReviewAuditEventType =
   | "status_changed"
   | "metadata_edited"
   | "pdf_replaced"
-  | "resubmitted";
+  | "resubmitted"
+  | "public_released"
+  | "public_withdrawn";
 
 /**
  * Mirrors the thesis_audits table shape.
@@ -157,8 +163,11 @@ export interface ReviewSubmission {
   advisers: string[];   // display_name where contribution_role = 'adviser'
   department: string;
   studyType: "thesis" | "capstone";
-  projectProgress: "in_progress" | "completed";
+  projectProgress: "in_progress" | "completed" | null;
   proposalApprovedOn: string | null;
+  completedOn?: string | null;
+  conferencePresentedOn?: string | null;
+  publicReleased?: boolean;
   publicationDate: string | null; // matches DB publication_date
   publicationLink: string | null; // matches DB publication_link
   conference: string | null;      // matches DB conference

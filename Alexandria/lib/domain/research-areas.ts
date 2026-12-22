@@ -29,7 +29,7 @@ export const RESEARCH_AREAS: ReadonlyArray<{
   label: string;
   tone: ResearchAreaTone;
 }> = [
-  { id: "ai_engineering", label: "AI Engineering", tone: "cyan" },
+  { id: "ai_engineering", label: "Applied AI", tone: "cyan" },
   { id: "machine_learning", label: "Machine Learning", tone: "indigo" },
   { id: "web_development", label: "Web Development", tone: "blue" },
   { id: "mobile_development", label: "Mobile Development", tone: "yellow" },
@@ -67,10 +67,14 @@ export function getResearchAreaLabel(value: string): string {
 
 export function getResearchAreaTone(value: string): ResearchAreaTone {
   const normalizedValue = LEGACY_RESEARCH_AREA_IDS[value] ?? value;
-  return RESEARCH_AREAS.find((area) => area.id === normalizedValue)?.tone ?? "cyan";
+  return (
+    RESEARCH_AREAS.find((area) => area.id === normalizedValue)?.tone ?? "cyan"
+  );
 }
 
-export function formatResearchAreaLabels(value: string | null | undefined): string {
+export function formatResearchAreaLabels(
+  value: string | null | undefined,
+): string {
   return value
     ? value
         .split(",")
@@ -80,7 +84,9 @@ export function formatResearchAreaLabels(value: string | null | undefined): stri
     : "";
 }
 
-export function parseResearchAreaIds(value: string | null | undefined): ResearchAreaId[] {
+export function parseResearchAreaIds(
+  value: string | null | undefined,
+): ResearchAreaId[] {
   if (!value) return [];
 
   return Array.from(

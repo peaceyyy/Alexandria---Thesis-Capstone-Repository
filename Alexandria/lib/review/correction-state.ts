@@ -43,6 +43,8 @@ export type DirectEditMetadataSnapshot = {
   studyType: string;
   projectProgress: string | null;
   proposalApprovedOn: string | null;
+  completedOn?: string | null;
+  conferencePresentedOn?: string | null;
   publicationDate: string | null;
   publicationLink: string | null;
   deploymentLink: string | null;
@@ -79,6 +81,8 @@ export function getDirectlyEditedReviewFieldKeys(
     ["studyType", "study_type"],
     ["projectProgress", "project_progress"],
     ["proposalApprovedOn", "proposal_approved_on"],
+    ["completedOn", "completed_on"],
+    ["conferencePresentedOn", "conference_presented_on"],
     ["publicationDate", "publication_date"],
     ["publicationLink", "publication_link"],
     ["deploymentLink", "deployment_link"],

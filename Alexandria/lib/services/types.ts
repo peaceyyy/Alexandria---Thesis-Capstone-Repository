@@ -17,6 +17,8 @@ export type ReviewFieldKey =
   | "study_type"
   | "project_progress"
   | "proposal_approved_on"
+  | "completed_on"
+  | "conference_presented_on"
   | "publication_date"
   | "publication_link"
   | "conference"
@@ -35,7 +37,9 @@ export type ReviewAuditEventType =
   | "status_changed"
   | "metadata_edited"
   | "pdf_replaced"
-  | "resubmitted";
+  | "resubmitted"
+  | "public_released"
+  | "public_withdrawn";
 // ─── Pagination & Result Envelope ────────────────────────────────────────────
 export type PaginationMeta = {
   total_count: number;
@@ -154,15 +158,18 @@ export type ThesisCard = {
   research_area: string | null;
   department: string;
   study_type?: StudyType;
-  project_progress?: ProjectProgress;
+  project_progress?: ProjectProgress | null;
+  publicReleased?: boolean;
 };
 /** Used on the Thesis Detail page. Extends ThesisCard. */
 export type ThesisDetail = ThesisCard & {
   abstract: string;
   authors: ThesisAuthor[];
   department: string;
-  project_progress: ProjectProgress;
+  project_progress: ProjectProgress | null;
   proposal_approved_on: string | null;
+  completed_on?: string | null;
+  conference_presented_on?: string | null;
   publication_date: string | null;
   publication_link: string | null;
   deployment_link: string | null;
@@ -234,8 +241,12 @@ export type ReviewSubmission = {
   contributorEntries?: ThesisAuthor[];
   department: string;
   studyType: StudyType;
-  projectProgress: ProjectProgress;
+  projectProgress: ProjectProgress | null;
   proposalApprovedOn: string | null;
+  completedOn?: string | null;
+  conferencePresentedOn?: string | null;
+  publicReleased?: boolean;
+  releaseVersion?: string;
   publicationDate: string | null;
   publicationLink: string | null;
   deploymentLink: string | null;
@@ -272,6 +283,8 @@ export type ReviewSubmissionListItem = Pick<
   | "reviewStatus"
 > & {
   year: number;
+  projectProgress?: ProjectProgress | null;
+  publicReleased?: boolean;
   researchArea: string | null;
   abstractPreview: string;
   commentCount: number;
@@ -361,6 +374,8 @@ export type SubmitThesisPayload = {
   file_type: "application/pdf";
   project_progress: ProjectProgress;
   proposal_approved_on: string;
+  completed_on?: string;
+  conference_presented_on?: string;
   publication_date?: string;
   publication_link?: string;
   deployment_link?: string;
@@ -406,6 +421,8 @@ export type ThesisCardQueryRow = Pick<
   "id" | "title" | "year" | "abstract" | "research_area" | "department" | "study_type"
   | "review_status" | "project_progress"
 > & {
+  public_released_at?: string | null;
+  public_released_by?: string | null;
   thesis_authors?: Pick<
     DbThesisAuthor,
     "id" | "user_id" | "display_name" | "contribution_role" | "sort_order"
