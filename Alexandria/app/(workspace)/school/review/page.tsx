@@ -71,6 +71,14 @@ export default async function SchoolReviewQueuePage({
   });
 
   const items = listResult.data ?? [];
+  const queueParams = new URLSearchParams();
+  if (requestedStatus !== "for_review") queueParams.set("status", requestedStatus);
+  if (query) queueParams.set("q", query);
+  const currentQueueSearch = queueParams.toString();
+  const currentQueueUrl = currentQueueSearch
+    ? `/school/review?${currentQueueSearch}`
+    : "/school/review";
+  const encodedReturnTo = encodeURIComponent(currentQueueUrl);
   const publicReleaseEnabled = isSchoolPublicReleaseEnabled();
   const statusTabs: Array<{ value: QueueStatusFilter; label: string }> = [
     { value: "for_review", label: "Under review" },
@@ -174,7 +182,7 @@ export default async function SchoolReviewQueuePage({
                     <div className="flex items-center gap-3">
                       <StatusBadge status={item.reviewStatus} quietSettled publicReleaseEnabled={item.publicReleased !== undefined} />
                       <Link
-                        href={`/school/review/${item.id}`}
+                        href={`/school/review/${item.id}?returnTo=${encodedReturnTo}`}
                         className="inline-flex h-8 items-center rounded-md border border-[var(--color-brand-bright)]/40 bg-[var(--color-brand-bright)]/10 px-3 text-xs font-semibold text-[var(--color-brand-bright)] hover:border-[var(--color-brand-bright)]/70"
                       >
                         Review

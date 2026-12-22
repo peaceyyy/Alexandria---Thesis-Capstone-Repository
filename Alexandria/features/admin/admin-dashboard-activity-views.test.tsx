@@ -164,12 +164,18 @@ describe("AdminDashboardView and AdminActivityView school routing", () => {
     );
 
     const queueReviewLink = screen.getByRole("link", { name: "Review" });
-    expect(queueReviewLink).toHaveAttribute("href", "/school/review/42");
+    expect(queueReviewLink).toHaveAttribute(
+      "href",
+      "/school/review/42?returnTo=%2Fadmin%2Fdashboard%3Fscope%3Dadviser",
+    );
 
     const activityLink = screen.getByRole("link", {
       name: "Open Distributed Storage Engine review activity",
     });
-    expect(activityLink).toHaveAttribute("href", "/school/review/42");
+    expect(activityLink).toHaveAttribute(
+      "href",
+      "/school/review/42?returnTo=%2Fadmin%2Fdashboard%3Fscope%3Dadviser",
+    );
 
     expect(screen.getByPlaceholderText("Search advisers")).toBeInTheDocument();
 
@@ -200,13 +206,13 @@ describe("AdminDashboardView and AdminActivityView school routing", () => {
 
     expect(screen.getByRole("link", { name: "Review" })).toHaveAttribute(
       "href",
-      "/admin/review/42",
+      "/admin/review/42?returnTo=%2Fadmin%2Fdashboard",
     );
     expect(
       screen.getByRole("link", {
         name: "Open Distributed Storage Engine review activity",
       }),
-    ).toHaveAttribute("href", "/admin/review/42");
+    ).toHaveAttribute("href", "/admin/review/42?returnTo=%2Fadmin%2Fdashboard");
 
     fireEvent.click(screen.getByRole("button", { name: "Choose search field" }));
     expect(screen.queryByRole("button", { name: "Adviser" })).not.toBeInTheDocument();
@@ -294,7 +300,7 @@ describe("AdminDashboardPage and AdminActivityPage backend dispatch", () => {
     expect(listReviewSubmissions).not.toHaveBeenCalled();
     expect(screen.getByRole("link", { name: "Review" })).toHaveAttribute(
       "href",
-      "/school/review/42",
+      "/school/review/42?returnTo=%2Fadmin%2Fdashboard%3Fq%3DTuring%26scope%3Dadviser",
     );
   });
 
@@ -314,7 +320,7 @@ describe("AdminDashboardPage and AdminActivityPage backend dispatch", () => {
     expect(listSchoolReviewSubmissions).not.toHaveBeenCalled();
     expect(screen.getByRole("link", { name: "Review" })).toHaveAttribute(
       "href",
-      "/admin/review/42",
+      "/admin/review/42?returnTo=%2Fadmin%2Fdashboard%3Fq%3DTuring",
     );
   });
 

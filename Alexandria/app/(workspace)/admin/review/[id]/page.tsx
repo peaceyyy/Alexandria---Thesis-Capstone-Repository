@@ -8,12 +8,46 @@ function parseSubmissionId(value: string) {
   return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
 }
 
+function resolveReviewBackTarget(value: string | string[] | undefined): {
+  href: string;
+  label: string;
+} {
+  const fallback = { href: "/admin/dashboard?status=for_review", label: "Back to dashboard" };
+  const candidate = Array.isArray(value) ? value[0] : value;
+  if (!candidate || !candidate.startsWith("/") || candidate.startsWith("//") || candidate.includes("\\")) {
+    return fallback;
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(candidate, "https://alexandria.local");
+  } catch {
+    return fallback;
+  }
+
+  if (parsed.origin !== "https://alexandria.local") {
+    return fallback;
+  }
+
+  if (parsed.pathname === "/admin/dashboard") {
+    return { href: `${parsed.pathname}${parsed.search}`, label: "Back to dashboard" };
+  }
+  if (parsed.pathname === "/admin/review" || parsed.pathname === "/school/review") {
+    return { href: `${parsed.pathname}${parsed.search}`, label: "Back to queue" };
+  }
+
+  return fallback;
+}
+
 export default async function ReviewDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ returnTo?: string | string[] }>;
 }) {
-  const resolvedParams = await params;
+  const [resolvedParams, query] = await Promise.all([params, searchParams]);
+  const backTarget = resolveReviewBackTarget(query.returnTo);
   const submissionId = parseSubmissionId(resolvedParams.id);
 
   if (!submissionId) {
@@ -65,6 +99,8 @@ export default async function ReviewDetailPage({
       initialSubmission={submission}
       viewerRole={viewer.role as "admin" | "moderator"}
       viewerId={viewer.id}
+      backHref={backTarget.href}
+      backLabel={backTarget.label}
     />
   );
 }

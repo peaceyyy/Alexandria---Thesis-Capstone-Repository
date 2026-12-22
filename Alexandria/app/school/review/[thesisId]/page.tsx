@@ -16,16 +16,50 @@ import { isSchoolThesisUploadEnabled } from "@/lib/services/school-thesis-upload
 
 export const dynamic = "force-dynamic";
 
+function resolveSchoolReviewBackTarget(value: string | string[] | undefined): {
+  href: string;
+  label: string;
+} {
+  const fallback = { href: "/school/review", label: "Back to queue" };
+  const candidate = Array.isArray(value) ? value[0] : value;
+  if (!candidate || !candidate.startsWith("/") || candidate.startsWith("//") || candidate.includes("\\")) {
+    return fallback;
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(candidate, "https://alexandria.local");
+  } catch {
+    return fallback;
+  }
+
+  if (parsed.origin !== "https://alexandria.local") {
+    return fallback;
+  }
+
+  if (parsed.pathname === "/admin/dashboard") {
+    return { href: `${parsed.pathname}${parsed.search}`, label: "Back to dashboard" };
+  }
+  if (parsed.pathname === "/school/review") {
+    return { href: `${parsed.pathname}${parsed.search}`, label: "Back to queue" };
+  }
+
+  return fallback;
+}
+
 export default async function SchoolReviewDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ thesisId: string }>;
+  searchParams: Promise<{ returnTo?: string | string[] }>;
 }) {
   if (!(await isSchoolThesisUploadEnabled())) {
     notFound();
   }
 
-  const { thesisId: rawId } = await params;
+  const [{ thesisId: rawId }, query] = await Promise.all([params, searchParams]);
+  const backTarget = resolveSchoolReviewBackTarget(query.returnTo);
   const thesisId = Number(rawId);
   if (!Number.isSafeInteger(thesisId) || thesisId < 1) {
     notFound();
@@ -73,8 +107,8 @@ export default async function SchoolReviewDetailPage({
         initialSubmission={submission}
         viewerRole={viewer.role}
         viewerId={viewer.id}
-        backHref="/school/review"
-        backLabel="Back to queue"
+        backHref={backTarget.href}
+        backLabel={backTarget.label}
         showTeaserSection={false}
         canCommentOverride={!isModeratorOwnSubmission}
         actions={{

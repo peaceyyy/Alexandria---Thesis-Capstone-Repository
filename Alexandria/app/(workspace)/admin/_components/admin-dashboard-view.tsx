@@ -85,7 +85,9 @@ function normalizeReviewBasePath(value?: string) {
 
 function buildReviewQueueColumns(
   reviewBasePath: string,
+  returnTo: string,
 ): Column<ReviewSubmissionListItem>[] {
+  const encodedReturnTo = encodeURIComponent(returnTo);
   return [
     {
       key: "title",
@@ -122,7 +124,7 @@ function buildReviewQueueColumns(
       header: "Action",
       render: (row) => (
         <Link
-          href={`${reviewBasePath}/${row.id}`}
+          href={`${reviewBasePath}/${row.id}?returnTo=${encodedReturnTo}`}
           prefetch={false}
           className="inline-flex items-center justify-center rounded-[7px] border border-[var(--color-brand-bright)]/40 bg-[var(--color-brand-bright)]/10 px-3 py-1.5 text-[12px] font-semibold text-[var(--color-brand-bright)] transition-[border-color,background-color,color] duration-150 ease-[var(--ease-out)] motion-reduce:transition-none hover:border-[var(--color-brand-bright)]/70 hover:bg-[var(--color-brand-bright)]/15"
         >
@@ -170,10 +172,6 @@ export function AdminDashboardView({
   const searchTimeoutRef = useRef<number | null>(null);
   const lastSubmittedQueryRef = useRef(query);
   const normalizedReviewBasePath = normalizeReviewBasePath(reviewBasePath);
-  const reviewQueueColumns = useMemo(
-    () => buildReviewQueueColumns(normalizedReviewBasePath),
-    [normalizedReviewBasePath],
-  );
   const largestDepartmentCount = snapshot.research_by_department[0]?.count ?? 0;
   const visibleStatusFilters = (
     viewerRole === "admin"
@@ -210,6 +208,18 @@ export function AdminDashboardView({
       return search ? `/admin/dashboard?${search}` : "/admin/dashboard";
     },
     [searchScope, selectedDepartment, selectedResearchArea, selectedStatus],
+  );
+  const currentDashboardUrl = useMemo(
+    () => buildDashboardUrl(query, reviewQueuePage),
+    [buildDashboardUrl, query, reviewQueuePage],
+  );
+  const encodedDashboardReturnTo = useMemo(
+    () => encodeURIComponent(currentDashboardUrl),
+    [currentDashboardUrl],
+  );
+  const reviewQueueColumns = useMemo(
+    () => buildReviewQueueColumns(normalizedReviewBasePath, currentDashboardUrl),
+    [currentDashboardUrl, normalizedReviewBasePath],
   );
 
   useEffect(() => {
@@ -498,7 +508,7 @@ export function AdminDashboardView({
               {snapshot.recent_activity.map((item) => (
                 <li key={item.id}>
                   <Link
-                    href={`${normalizedReviewBasePath}/${item.thesisId}`}
+                    href={`${normalizedReviewBasePath}/${item.thesisId}?returnTo=${encodedDashboardReturnTo}`}
                     prefetch={false}
                     className="block rounded-[6px] p-1.5 -m-1.5 transition-[background-color] duration-150 ease-[var(--ease-out)] motion-reduce:transition-none hover:bg-[var(--color-text)]/5 focus:outline-none focus:ring-2 focus:ring-[var(--color-brand-bright)]"
                     aria-label={`Open ${item.thesisTitle} review activity`}
