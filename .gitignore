@@ -7,3 +7,5 @@ node_modules/
 demo-thesis-pdfs/
 *.env
 output/
+docs/scratch.txt
+docs/bugs/
