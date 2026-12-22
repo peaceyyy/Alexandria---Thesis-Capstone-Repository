@@ -17,7 +17,7 @@ DECLARE
   db_owner oid;
   prod_owner oid;
 BEGIN
-  IF browse_login = 'REPLACE_WITH_APPROVED_PROD_BROWSE_LOGIN' THEN
+  IF browse_login = '' OR browse_login LIKE 'REPLACE\_WITH\_%' ESCAPE '\' THEN
     RAISE EXCEPTION 'Set the approved DCISM prod browse login before applying this grant';
   END IF;
 
