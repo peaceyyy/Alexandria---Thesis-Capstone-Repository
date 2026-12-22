@@ -43,6 +43,33 @@ function splitResearchAreas(value: string | null) {
     : [];
 }
 
+function compareAuthors(
+  a: ThesisCard["authors"][number],
+  b: ThesisCard["authors"][number],
+) {
+  const roleDiff =
+    (a.contribution_role === "author" ? 0 : 1) -
+    (b.contribution_role === "author" ? 0 : 1);
+  if (roleDiff !== 0) return roleDiff;
+  const sortA = a.sort_order ?? Number.POSITIVE_INFINITY;
+  const sortB = b.sort_order ?? Number.POSITIVE_INFINITY;
+  if (sortA !== sortB) return sortA - sortB;
+  return a.id - b.id;
+}
+
+function splitAuthorsByRole(authors: ThesisCard["authors"]) {
+  const studentAuthors: ThesisCard["authors"] = [];
+  const advisers: ThesisCard["authors"] = [];
+  for (const entry of [...authors].sort(compareAuthors)) {
+    if (entry.contribution_role === "author") {
+      studentAuthors.push(entry);
+    } else {
+      advisers.push(entry);
+    }
+  }
+  return { studentAuthors, advisers };
+}
+
 function ThesesBrowserInner({
   items,
   pagination = null,
@@ -337,6 +364,39 @@ function ThesesBrowserInner({
                 </div>
               );
 
+              const { studentAuthors, advisers } = splitAuthorsByRole(item.authors);
+              const studentAuthorNames = studentAuthors.map((author) => author.display_name.trim()).filter(Boolean);
+              const adviserNames = advisers.map((adviser) => adviser.display_name.trim()).filter(Boolean);
+              const studentAuthorText = studentAuthorNames.join(" • ");
+              const adviserText = adviserNames.join(" • ");
+              const adviserLabel = adviserNames.length === 1 ? "Adviser:" : "Advisers:";
+              const byline = (
+                <div className="min-w-0 flex-1 text-[11px] uppercase tracking-wide text-[var(--color-text-muted)]">
+                  {studentAuthorText && (
+                    <p className="truncate" title={studentAuthorText}>
+                      {studentAuthorText}
+                    </p>
+                  )}
+                  <div className={`flex min-w-0 items-center gap-2 ${studentAuthorText ? "mt-0.5" : ""}`}>
+                    <span className="shrink-0 font-semibold tabular-nums text-[var(--color-text)]">
+                      {item.year}
+                    </span>
+                    {adviserText && (
+                      <>
+                        <span className="h-3 w-px shrink-0 bg-[var(--color-separator-mid)]" aria-hidden />
+                        <span
+                          className="min-w-0 truncate text-[var(--color-text-muted)]"
+                          title={`${adviserLabel} ${adviserText}`}
+                        >
+                          <span className="font-normal">{adviserLabel}</span>{" "}
+                          <span className="font-medium">{adviserText}</span>
+                        </span>
+                      </>
+                    )}
+                  </div>
+                </div>
+              );
+
               const card = viewMode === "comfortable" ? (
                 <article className="group flex h-full flex-col overflow-hidden rounded-xl border border-[var(--color-separator)] bg-[var(--color-text)]/[0.03] transition-[translate,transform,border-color,background-color] duration-150 ease-[var(--ease-out)] motion-reduce:transition-none [@media(hover:hover)_and_(pointer:fine)]:hover:-translate-y-0.5 hover:border-[var(--color-text)]/20 hover:bg-[var(--color-text)]/[0.04]">
                   {/* Thumbnail */}
@@ -355,10 +415,7 @@ function ThesesBrowserInner({
                   {/* Content */}
                   <div className="flex flex-1 flex-col gap-2 px-4 py-4">
                     <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0 flex-1 text-[11px] uppercase tracking-wide text-[var(--color-text-muted)]">
-                        <p className="truncate">{item.authors.map((author) => author.display_name).join(" • ")}</p>
-                        <p className="mt-0.5 font-semibold text-[var(--color-text)]">{item.year}</p>
-                      </div>
+                      {byline}
                       {workflowStatus && (
                         <WorkflowStatus status={workflowStatus} size="compact" emphasis="quiet" publicReleaseEnabled={item.publicReleased !== undefined} />
                       )}
@@ -383,14 +440,7 @@ function ThesesBrowserInner({
                   <div className="flex items-start gap-3">
                     <div className="min-w-0 flex-1">
                       <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0 flex-1 text-[11px] uppercase tracking-wide text-[var(--color-text-muted)]">
-                          <p className="truncate">
-                            {item.authors.map((a) => a.display_name).join(" • ")}
-                          </p>
-                          <p className="mt-0.5 font-semibold text-[var(--color-text)]">
-                            {item.year}
-                          </p>
-                        </div>
+                        {byline}
                         {workflowStatus && (
                           <WorkflowStatus status={workflowStatus} size="compact" emphasis="quiet" publicReleaseEnabled={item.publicReleased !== undefined} />
                         )}

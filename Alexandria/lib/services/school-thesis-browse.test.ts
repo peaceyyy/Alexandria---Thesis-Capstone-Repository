@@ -422,6 +422,13 @@ describe("querySchoolTheses and querySchoolBrowseYears visibility scopes", () =>
     expect(sqlCapture.queries[0]).not.toContain("public_released_by");
   });
 
+  it("orders student authors before advisers, then by sort_order and id", async () => {
+    await querySchoolTheses(emptyFilters, ["completed"], 0, 20, "university");
+    expect(sqlCapture.queries[0]).toContain(
+      "ORDER BY CASE WHEN a.contribution_role = 'author' THEN 0 ELSE 1 END, a.sort_order NULLS LAST, a.id",
+    );
+  });
+
   it("applies the explicit visibility scope to browse years and short-circuits empty progress lists", async () => {
     sqlCapture.result = [{ year: 2026 }];
     expect(await querySchoolBrowseYears(["completed"], "public_only")).toEqual([2026]);

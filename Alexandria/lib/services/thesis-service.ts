@@ -38,6 +38,28 @@ function mapAuthor(a: {
   };
 }
 
+function compareAuthors(a: ThesisAuthor, b: ThesisAuthor): number {
+  const roleRank = (role: ThesisAuthor["contribution_role"]) => (role === "author" ? 0 : 1);
+  const roleDiff = roleRank(a.contribution_role) - roleRank(b.contribution_role);
+  if (roleDiff !== 0) return roleDiff;
+  const sortA = a.sort_order ?? Number.POSITIVE_INFINITY;
+  const sortB = b.sort_order ?? Number.POSITIVE_INFINITY;
+  if (sortA !== sortB) return sortA - sortB;
+  return a.id - b.id;
+}
+
+function mapAndSortAuthors(
+  authors: {
+    id: number;
+    user_id: string | null;
+    display_name: string;
+    contribution_role: string;
+    sort_order: number | null;
+  }[] | null | undefined,
+): ThesisAuthor[] {
+  return (authors ?? []).map(mapAuthor).sort(compareAuthors);
+}
+
 const THESIS_CARD_SELECT = `
   id, title, year, abstract, department, research_area, study_type,
   review_status, project_progress,
@@ -106,7 +128,7 @@ function mapToThesisCard(row: ThesisCardQueryRow, publicReleaseEnabled = false):
     study_type: row.study_type,
     project_progress: row.project_progress,
     ...(publicReleaseEnabled ? { publicReleased: getThesisAccess(row, null, true).isPublicRecord } : {}),
-    authors: (row.thesis_authors ?? []).map(mapAuthor),
+    authors: mapAndSortAuthors(row.thesis_authors),
     tags: (row.thesis_tags ?? []).map((t: { tag: string }) => t.tag),
   };
 }
@@ -369,7 +391,7 @@ export async function getThesisById(
       lessons_learned: data.lessons_learned ?? null,
       reviewStatus: data.review_status as ThesisDetail["reviewStatus"],
       submittedByUserId: data.submitted_by_user_id,
-      authors: (data.thesis_authors ?? []).map(mapAuthor),
+      authors: mapAndSortAuthors(data.thesis_authors),
       tags,
       file_access: {
         has_primary_file: hasPrimaryFile,

@@ -158,7 +158,7 @@ export async function querySchoolTheses(
           SELECT jsonb_agg(jsonb_build_object(
             'id', a.id, 'user_id', a.user_id, 'display_name', a.display_name,
             'contribution_role', a.contribution_role, 'sort_order', a.sort_order
-          ) ORDER BY a.sort_order NULLS LAST, a.id)
+          ) ORDER BY CASE WHEN a.contribution_role = 'author' THEN 0 ELSE 1 END, a.sort_order NULLS LAST, a.id)
           FROM ${sql(getSchoolTableIdentifier("thesis_authors"))} AS a
           WHERE a.thesis_id = t.id
         ) AS thesis_authors,
