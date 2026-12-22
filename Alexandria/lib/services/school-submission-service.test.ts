@@ -92,6 +92,7 @@ describe("submitSchoolThesis", () => {
     tempRoot = await mkdtemp(path.join(os.tmpdir(), "alexandria-school-upload-"));
     vi.stubEnv("DCISM_THESIS_PDF_DIR", tempRoot);
     vi.stubEnv("DCISM_POSTGRES_SCHEMA", "alexandria_scratch");
+    vi.stubEnv("APP_ENV", "staging");
     vi.mocked(isSchoolThesisUploadEnabled).mockResolvedValue(true);
     vi.mocked(requireSession).mockResolvedValue(makeMember());
 
@@ -110,6 +111,7 @@ describe("submitSchoolThesis", () => {
           return { identifier: firstArg };
         }
         const strings = firstArg as TemplateStringsArray;
+        if (!/^\s*(SELECT|WITH|INSERT|UPDATE|DELETE)\b/i.test(strings[0])) return { fragment: strings.join("?"), values };
         sqlCalls.push([strings.join("?"), ...values]);
         return Promise.resolve(preflightResult);
       }),
@@ -120,6 +122,7 @@ describe("submitSchoolThesis", () => {
               return { identifier: firstArg };
             }
             const strings = firstArg as TemplateStringsArray;
+            if (!/^\s*(SELECT|WITH|INSERT|UPDATE|DELETE)\b/i.test(strings[0])) return { fragment: strings.join("?"), values };
             txCalls.push([strings.join("?"), ...values]);
             if (txCalls.length === 1) {
               return Promise.resolve([{ id: 42 }]);
@@ -137,6 +140,7 @@ describe("submitSchoolThesis", () => {
           return { identifier: firstArg };
         }
         const strings = firstArg as TemplateStringsArray;
+        if (!/^\s*(SELECT|WITH|INSERT|UPDATE|DELETE)\b/i.test(strings[0])) return { fragment: strings.join("?"), values };
         txCalls.push([strings.join("?"), ...values]);
         if (txCalls.length === 1) {
           return Promise.resolve([{ id: 42 }]);
@@ -198,6 +202,116 @@ describe("submitSchoolThesis", () => {
     expect(await readdir(tempRoot)).toHaveLength(0);
   });
 
+  it("automatically accepts a validated staging admin submission and records the self-approval", async () => {
+    vi.mocked(requireSession).mockResolvedValue({ ...makeMember(), role: "admin" });
+
+    const result = await submitSchoolThesis(makePacket(makePayload({
+      project_progress: "completed",
+      completed_on: "2026-02-01",
+      conference: "DCISM Colloquium",
+      conference_presented_on: "2026-02-02",
+      public_released_at: "2026-02-03T00:00:00Z",
+      public_released_by: makeMember().id,
+    }), makePdfFile()));
+
+    expect(result).toEqual({ data: { id: 42, reviewStatus: "accepted" }, error: null });
+    expect(txCalls[0]).toContain("accepted");
+    expect(txCalls[0]![0]).not.toContain("public_released_at");
+    expect(txCalls[0]![0]).not.toContain("public_released_by");
+    expect(txCalls.at(-1)).toContain("Administrator submission accepted automatically.");
+    expect(txCalls.at(-1)).toEqual(expect.arrayContaining([
+      makeMember().id,
+      expect.stringContaining('"initial_review_status":"accepted"'),
+      expect.stringContaining('"self_approved":true'),
+      expect.stringContaining('"automatic_acceptance":true'),
+    ]));
+  });
+
+  it.each(["member", "moderator"] as const)("queues a %s submission despite an attempted client-side approval", async (role) => {
+    vi.mocked(requireSession).mockResolvedValue({ ...makeMember(), role });
+
+    const result = await submitSchoolThesis(makePacket(makePayload({ role: "admin", review_status: "accepted" }), null));
+
+    expect(result).toEqual({ data: { id: 42, reviewStatus: "for_review" }, error: null });
+    expect(txCalls[0]).toContain("for_review");
+    expect(txCalls.at(-1)).toContain("Submission created for review.");
+  });
+
+  it("keeps completed-work validation mandatory for administrator uploads", async () => {
+    vi.mocked(requireSession).mockResolvedValue({ ...makeMember(), role: "admin" });
+
+    const result = await submitSchoolThesis(makePacket(makePayload({
+      project_progress: "completed",
+      completed_on: "2026-02-01",
+    }), null));
+
+    expect(result.error?.message).toBe("A final PDF is required for completed work.");
+    expect(txCalls).toHaveLength(0);
+  });
+
+  it("submits a completed study with its final defense date and PDF without requiring publication", async () => {
+    const result = await submitSchoolThesis(makePacket(makePayload({ project_progress: "completed", completed_on: "2026-02-01" }), makePdfFile()));
+    expect(result.error).toBeNull();
+    expect(txCalls[0]).toContainEqual(expect.objectContaining({ fragment: expect.stringContaining("completed_on") }));
+    expect(txCalls[0]).toContainEqual(expect.objectContaining({ values: ["2026-02-01", null] }));
+  });
+
+  it("drops stale completion and conference evidence submitted with work in progress", async () => {
+    const result = await submitSchoolThesis(makePacket(makePayload({
+      completed_on: "2026-02-01",
+      conference_presented_on: "2026-01-20",
+      conference: "Stale Conf",
+      publication_date: "2026-02-02",
+      publication_link: "https://example.invalid/stale",
+    }), null));
+
+    expect(result.error).toBeNull();
+    const flat = txCalls[0]!.flatMap((entry) => (typeof entry === "object" && entry && "values" in entry ? (entry as { values: unknown[] }).values : [entry]));
+    for (const stale of ["2026-02-01", "2026-01-20", "Stale Conf", "2026-02-02", "https://example.invalid/stale"]) {
+      expect(flat).not.toContain(stale);
+    }
+  });
+
+  it("rejects a final defense date earlier than the proposal approval date", async () => {
+    const result = await submitSchoolThesis(makePacket(makePayload({
+      project_progress: "completed",
+      completed_on: "2026-01-01",
+    }), makePdfFile()));
+
+    expect(result.error?.message).toBe("Final defense date cannot be earlier than the proposal approval date.");
+    expect(await readdir(tempRoot)).toHaveLength(0);
+  });
+
+  it("rejects a conference presentation date earlier than the proposal approval date", async () => {
+    const result = await submitSchoolThesis(makePacket(makePayload({
+      project_progress: "completed",
+      study_type: "thesis",
+      completed_on: "2026-02-01",
+      conference_presented_on: "2026-01-01",
+    }), makePdfFile()));
+
+    expect(result.error?.message).toBe("Conference presentation date cannot be earlier than the proposal approval date.");
+    expect(await readdir(tempRoot)).toHaveLength(0);
+  });
+
+  it("omits every public-release column on the production schema", async () => {
+    vi.stubEnv("APP_ENV", "production");
+    vi.stubEnv("DCISM_POSTGRES_SCHEMA", "alexandria_prod_db");
+    vi.mocked(requireSession).mockResolvedValue({ ...makeMember(), role: "admin" });
+
+    const result = await submitSchoolThesis(makePacket(makePayload({
+      project_progress: "completed",
+      publication_date: "2026-02-01",
+      publication_link: "https://example.invalid/paper",
+      conference: "DCISM Colloquium",
+    }), makePdfFile()));
+
+    expect(result.error).toBeNull();
+    expect(result.data?.reviewStatus).toBe("for_review");
+    const fragments = txCalls[0]!.filter((entry): entry is { fragment: string } => typeof entry === "object" && entry !== null && "fragment" in entry);
+    expect(fragments.some((entry) => entry.fragment.includes("completed_on") || entry.fragment.includes("conference_presented_on"))).toBe(false);
+  });
+
   it("stages and promotes a validated WIP PDF and stores matching size and sha256", async () => {
     const pdfBytes = "%PDF-1.4\nsynthetic-wip-bytes\n";
     const expectedSha = createHash("sha256").update(pdfBytes).digest("hex");
@@ -226,6 +340,36 @@ describe("submitSchoolThesis", () => {
 
     expect(result).toEqual({ data: { id: 77, reviewStatus: "for_review" }, error: null });
     expect(await readdir(tempRoot)).toHaveLength(0);
+  });
+
+  it("returns the stored acceptance on an administrator retry without inserting again", async () => {
+    vi.mocked(requireSession).mockResolvedValue({ ...makeMember(), role: "admin" });
+    preflightResult = [{ id: 77, review_status: "accepted", storage_key: "existing.pdf" }];
+
+    const result = await submitSchoolThesis(makePacket(makePayload(), makePdfFile()));
+
+    expect(result).toEqual({ data: { id: 77, reviewStatus: "accepted" }, error: null });
+    expect(txCalls).toHaveLength(0);
+    expect(await readdir(tempRoot)).toHaveLength(0);
+  });
+
+  it("reports acceptance when a commit is recovered after a lost connection", async () => {
+    vi.mocked(requireSession).mockResolvedValue({ ...makeMember(), role: "admin" });
+    let lookupCount = 0;
+    const sqlMock = Object.assign(
+      vi.fn((firstArg: unknown) => {
+        if (typeof firstArg === "string") return { identifier: firstArg };
+        lookupCount += 1;
+        return Promise.resolve(lookupCount === 1 ? [] : [{ id: 77, review_status: "accepted", storage_key: null }]);
+      }),
+      { begin: vi.fn().mockRejectedValue(new Error("connection dropped on commit")) },
+    );
+    vi.mocked(getSchoolWritePool).mockReturnValue(sqlMock as never);
+
+    const result = await submitSchoolThesis(makePacket(makePayload(), null));
+
+    expect(result).toEqual({ data: { id: 77, reviewStatus: "accepted" }, error: null });
+    expect(lookupCount).toBe(2);
   });
 
   it("removes only the new attempt file on confirmed database rollback", async () => {
@@ -304,6 +448,7 @@ describe("listOwnSchoolSubmissions", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.stubEnv("DCISM_POSTGRES_SCHEMA", "alexandria_scratch");
+    vi.stubEnv("APP_ENV", "staging");
     vi.mocked(isSchoolThesisUploadEnabled).mockResolvedValue(true);
     vi.mocked(requireSession).mockResolvedValue(makeMember());
   });
@@ -346,6 +491,7 @@ describe("listOwnSchoolSubmissions", () => {
           department: "CS",
           studyType: "thesis",
           projectProgress: "in_progress",
+          publicReleased: false,
           reviewStatus: "for_review",
           year: 2026,
           hasPrimaryPdf: true,

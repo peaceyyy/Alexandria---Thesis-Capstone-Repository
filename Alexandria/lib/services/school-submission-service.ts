@@ -9,7 +9,7 @@ import { THESIS_PDF_MIME_TYPE, validateThesisPdf } from "../upload/file-validati
 import { getCurrentCalendarDate, isValidCalendarDate, isValidHttpUrl } from "../upload/submission-validation";
 import { requireSession } from "./_guards";
 import { err, makeError, normalizeServiceError, ok } from "./result";
-import { getSchoolTableIdentifier } from "./school-postgres-config";
+import { getSchoolTableIdentifier, isSchoolPublicReleaseEnabled } from "./school-postgres-config";
 import { getSchoolWritePool, isSchoolThesisUploadEnabled } from "./school-thesis-upload-config";
 import {
   removePromotedSchoolPdf,
@@ -28,7 +28,8 @@ export type SchoolSubmissionListItem = {
   authors: string[];
   department: string;
   studyType: StudyType;
-  projectProgress: "in_progress" | "completed";
+  projectProgress: "in_progress" | "completed" | null;
+  publicReleased?: boolean;
   reviewStatus: ReviewStatus;
   year: number;
   hasPrimaryPdf: boolean;
@@ -58,7 +59,7 @@ function normalizeOptionalString(value: unknown): string | null {
 
 type CommittedSubmissionRow = {
   id: number | string;
-  review_status: string;
+  review_status: ReviewStatus;
   storage_key: string | null;
 };
 
@@ -89,7 +90,7 @@ async function findSubmissionByRequestId(
  */
 export async function submitSchoolThesis(
   submissionPacket: FormData,
-): Promise<ServiceResult<{ id: number; reviewStatus: "for_review" }>> {
+): Promise<ServiceResult<{ id: number; reviewStatus: ReviewStatus }>> {
   let promotedPdf: PromotedSchoolPdf | null = null;
   let requestId = "";
 
@@ -221,17 +222,18 @@ export async function submitSchoolThesis(
       return err(makeError("VALIDATION_FAILED", "Proposal approval date cannot be later than today"));
     }
 
-    const publicationDate = normalizeOptionalString(input.publication_date);
+    const isCompleted = input.project_progress === "completed";
+    const publicationDate = isCompleted ? normalizeOptionalString(input.publication_date) : null;
     if (publicationDate && (!isValidCalendarDate(publicationDate) || publicationDate > currentCalendarDate)) {
       return err(makeError("VALIDATION_FAILED", "Publication date must be valid and cannot be later than today"));
     }
 
-    const publicationLink = normalizeOptionalString(input.publication_link);
+    const publicationLink = isCompleted ? normalizeOptionalString(input.publication_link) : null;
     if (publicationLink && !isValidHttpUrl(publicationLink)) {
       return err(makeError("VALIDATION_FAILED", "Use a valid publication URL"));
     }
 
-    const deploymentLink = normalizeOptionalString(input.deployment_link);
+    const deploymentLink = isCompleted ? normalizeOptionalString(input.deployment_link) : null;
     if (deploymentLink) {
       if (input.study_type !== "capstone") {
         return err(makeError("VALIDATION_FAILED", "Only capstones may include a deployment link."));
@@ -241,18 +243,34 @@ export async function submitSchoolThesis(
       }
     }
 
-    const conference = normalizeOptionalString(input.conference);
+    const publicReleaseEnabled = isSchoolPublicReleaseEnabled();
+    // Completion and conference evidence only exists for finished studies, and
+    // a presentation only applies to theses. Never trust hidden client fields.
+    const conference = isCompleted && (!publicReleaseEnabled || input.study_type === "thesis")
+      ? normalizeOptionalString(input.conference)
+      : null;
+    const completedOn = publicReleaseEnabled && isCompleted ? normalizeOptionalString(input.completed_on) : null;
+    const conferencePresentedOn = publicReleaseEnabled && isCompleted && input.study_type === "thesis"
+      ? normalizeOptionalString(input.conference_presented_on) : null;
+    for (const [date, label] of [[completedOn, "Final defense date"], [conferencePresentedOn, "Conference presentation date"]] as const) {
+      if (date && (!isValidCalendarDate(date) || date > currentCalendarDate)) {
+        return err(makeError("VALIDATION_FAILED", `${label} must be valid and cannot be later than today.`));
+      }
+    }
 
     const [progressError] = getProgressRequirementErrors({
       progress: input.project_progress,
       proposalApprovedOn,
+      completedOn,
+      conferencePresentedOn,
+      publicReleaseEnabled,
       publicationDate,
       publicationLink,
       conference,
       hasPrimaryPdf: file instanceof File,
     });
     const repositoryDate = input.project_progress === "completed"
-      ? publicationDate
+      ? (publicReleaseEnabled ? completedOn : publicationDate)
       : proposalApprovedOn;
     if (progressError || !repositoryDate) {
       return err(makeError(
@@ -261,13 +279,14 @@ export async function submitSchoolThesis(
       ));
     }
     const repositoryYear = Number(repositoryDate.slice(0, 4));
+    const reviewStatus = publicReleaseEnabled && user.role === "admin" ? "accepted" : "for_review";
 
     const sql = getSchoolWritePool();
 
     // Recover an already-committed retry before touching the filesystem.
     const existing = await findSubmissionByRequestId(sql, user.id, requestId);
     if (existing) {
-      return ok({ id: Number(existing.id), reviewStatus: "for_review" });
+      return ok({ id: Number(existing.id), reviewStatus: publicReleaseEnabled ? existing.review_status : "for_review" });
     }
 
     if (file instanceof File) {
@@ -296,6 +315,7 @@ export async function submitSchoolThesis(
             review_status,
             project_progress,
             proposal_approved_on,
+            ${publicReleaseEnabled ? txSql`completed_on, conference_presented_on,` : txSql``}
             publication_date,
             publication_link,
             deployment_link,
@@ -312,9 +332,10 @@ export async function submitSchoolThesis(
             ${repositoryYear},
             ${input.research_area},
             ${input.study_type},
-            'for_review',
+            ${reviewStatus},
             ${input.project_progress},
             ${proposalApprovedOn},
+            ${publicReleaseEnabled ? txSql`${completedOn}, ${conferencePresentedOn},` : txSql``}
             ${publicationDate},
             ${publicationLink},
             ${deploymentLink},
@@ -385,10 +406,15 @@ export async function submitSchoolThesis(
             ${newThesisId},
             ${user.id},
             'submitted',
-            'Submission created for review.',
+            ${reviewStatus === "accepted" ? "Administrator submission accepted automatically." : "Submission created for review."},
             ${JSON.stringify({
               project_progress: input.project_progress,
               has_primary_pdf: Boolean(promotedPdf),
+              ...(reviewStatus === "accepted" ? {
+                initial_review_status: reviewStatus,
+                self_approved: true,
+                automatic_acceptance: true,
+              } : {}),
             })}::jsonb
           )
         `;
@@ -396,7 +422,7 @@ export async function submitSchoolThesis(
         return newThesisId;
       });
 
-      return ok({ id: thesisId, reviewStatus: "for_review" });
+      return ok({ id: thesisId, reviewStatus });
     } catch (txError) {
       // Resolve uncertain commit outcome by (user.id, requestId) before cleaning up any file.
       let committed: CommittedSubmissionRow | null = null;
@@ -423,7 +449,7 @@ export async function submitSchoolThesis(
             });
           }
         }
-        return ok({ id: Number(committed.id), reviewStatus: "for_review" });
+        return ok({ id: Number(committed.id), reviewStatus: publicReleaseEnabled ? committed.review_status : "for_review" });
       }
 
       if (!lookupFailed && promotedPdf) {
@@ -462,6 +488,7 @@ export async function listOwnSchoolSubmissions(): Promise<ServiceResult<SchoolSu
 
     const user = await requireSession();
     const sql = getSchoolWritePool();
+    const publicReleaseEnabled = isSchoolPublicReleaseEnabled();
 
     const rows = await sql<{
       id: number | string;
@@ -471,6 +498,7 @@ export async function listOwnSchoolSubmissions(): Promise<ServiceResult<SchoolSu
       study_type: StudyType;
       project_progress: "in_progress" | "completed" | null;
       review_status: ReviewStatus;
+      public_released?: boolean;
       year: number;
       has_primary_pdf: boolean;
       flagged_comment_count: number | string;
@@ -492,6 +520,7 @@ export async function listOwnSchoolSubmissions(): Promise<ServiceResult<SchoolSu
         t.study_type,
         t.project_progress,
         t.review_status,
+        ${publicReleaseEnabled ? sql`(t.public_released_at IS NOT NULL AND t.public_released_by IS NOT NULL) AS public_released,` : sql``}
         t.year,
         EXISTS (
           SELECT 1
@@ -524,8 +553,9 @@ export async function listOwnSchoolSubmissions(): Promise<ServiceResult<SchoolSu
           : [],
         department: row.department,
         studyType: row.study_type,
-        projectProgress: row.project_progress ?? "in_progress",
+        projectProgress: row.project_progress,
         reviewStatus: row.review_status,
+        ...(publicReleaseEnabled ? { publicReleased: Boolean(row.public_released) } : {}),
         year: row.year,
         hasPrimaryPdf: Boolean(row.has_primary_pdf),
         flaggedCommentCount: Number(row.flagged_comment_count ?? 0),

@@ -3,16 +3,17 @@
 import type postgres from "postgres";
 import { isDepartment } from "../domain/departments";
 import { parseLessonEntries, serializeLessonEntries } from "../domain/lessons";
-import { getProgressRequirementErrors, isProjectProgress, type ProjectProgress } from "../domain/progress-policy";
+import { getProgressRequirementErrors, getPublicReleaseRequirementErrors, isProjectProgress, type ProjectProgress } from "../domain/progress-policy";
 import { getDirectlyEditedReviewFieldKeys } from "../review/correction-state";
 import { isResearchAreaId, isSerializedResearchAreaIds } from "../domain/research-areas";
 import { THESIS_PDF_MIME_TYPE, validateThesisPdf } from "../upload/file-validation";
 import { getCurrentCalendarDate, isValidCalendarDate, isValidHttpUrl } from "../upload/submission-validation";
 import { requireRole, requireSession } from "./_guards";
 import { err, makeError, normalizeServiceError, ok } from "./result";
-import { getSchoolTableIdentifier } from "./school-postgres-config";
+import { getSchoolTableIdentifier, isSchoolPublicReleaseEnabled } from "./school-postgres-config";
 import {
   removePromotedSchoolPdf,
+  openVerifiedSchoolPdf,
   SchoolPdfError,
   stageAndPromoteSchoolPdf,
   type PromotedSchoolPdf,
@@ -50,6 +51,8 @@ const REVIEWABLE_FIELDS: ReviewFieldKey[] = [
   "study_type",
   "project_progress",
   "proposal_approved_on",
+  "completed_on",
+  "conference_presented_on",
   "publication_date",
   "publication_link",
   "conference",
@@ -76,6 +79,11 @@ type SchoolThesisReviewRow = {
   review_status: ReviewStatus;
   project_progress: ProjectProgress | null;
   proposal_approved_on: string | null;
+  completed_on?: string | null;
+  conference_presented_on?: string | null;
+  public_released_at?: string | null;
+  public_released_by?: string | null;
+  release_version?: string;
   publication_date: string | null;
   publication_link: string | null;
   deployment_link: string | null;
@@ -146,6 +154,39 @@ function normalizeOptionalString(value: unknown): string | null {
   return trimmed.length > 0 ? trimmed : null;
 }
 
+function releaseColumns(sql: ReturnType<typeof postgres>) {
+  return isSchoolPublicReleaseEnabled()
+    ? sql`completed_on::text AS completed_on, conference_presented_on::text AS conference_presented_on, public_released_at::text AS public_released_at, public_released_by, updated_at::text AS release_version,`
+    : sql``;
+}
+
+function hasPublicRelease(thesis: { public_released_at?: string | null; public_released_by?: string | null }) {
+  return Boolean(thesis.public_released_at && thesis.public_released_by);
+}
+
+async function recordReleaseWithdrawal(
+  sql: ReturnType<typeof postgres>,
+  thesisId: number,
+  actor: string,
+  reason: string,
+  thesis: Pick<SchoolThesisReviewRow, "study_type" | "completed_on" | "conference_presented_on" | "conference" | "deployment_link" | "public_released_at" | "public_released_by">,
+  nextReviewStatus: ReviewStatus = "accepted",
+  editedFields?: ReviewFieldKey[],
+) {
+  await sql`
+    INSERT INTO ${sql(getSchoolTableIdentifier("thesis_audits"))}
+      (thesis_id, changed_by_user_id, event, change_description, change_details)
+    VALUES (${thesisId}, ${actor}, 'public_withdrawn', ${reason}, ${JSON.stringify({
+      from: "public", to: nextReviewStatus === "accepted" ? "university_only" : "review_restricted",
+      reviewStatus: nextReviewStatus, reason, studyType: thesis.study_type,
+      completedOn: thesis.completed_on, conferencePresentedOn: thesis.conference_presented_on,
+      conference: thesis.conference, deploymentLink: thesis.deployment_link,
+      previousReleaseAt: thesis.public_released_at, previousReleaseBy: thesis.public_released_by,
+      ...(editedFields?.length ? { editedFields } : {}),
+    })}::jsonb)
+  `;
+}
+
 async function loadSchoolReviewBundle(
   sql: ReturnType<typeof postgres>,
   thesisId: number,
@@ -161,6 +202,7 @@ async function loadSchoolReviewBundle(
       review_status,
       project_progress,
       proposal_approved_on::text AS proposal_approved_on,
+      ${releaseColumns(sql)}
       publication_date::text AS publication_date,
       publication_link,
       deployment_link,
@@ -253,9 +295,15 @@ async function loadSchoolReviewBundle(
     contributorEntries,
     department: thesis.department,
     studyType: thesis.study_type,
-    projectProgress: thesis.project_progress ?? "in_progress",
+    projectProgress: thesis.project_progress,
     proposalApprovedOn: thesis.proposal_approved_on,
-    publicationDate: thesis.publication_date ?? "",
+    ...(isSchoolPublicReleaseEnabled() ? {
+      completedOn: thesis.completed_on ?? null,
+      conferencePresentedOn: thesis.conference_presented_on ?? null,
+      publicReleased: hasPublicRelease(thesis),
+      releaseVersion: thesis.release_version,
+    } : {}),
+    publicationDate: thesis.publication_date ?? null,
     publicationLink: thesis.publication_link,
     deploymentLink: thesis.deployment_link,
     conference: thesis.conference,
@@ -339,6 +387,7 @@ function validateAndMergeMetadata(
   }
 
   const currentCalendarDate = getCurrentCalendarDate();
+  const publicReleaseEnabled = isSchoolPublicReleaseEnabled();
   const proposalApprovedOn = values.proposal_approved_on !== undefined
     ? normalizeOptionalString(values.proposal_approved_on)
     : existing.proposal_approved_on;
@@ -349,23 +398,44 @@ function validateAndMergeMetadata(
     return { error: "Proposal approval date cannot be later than today." };
   }
 
-  const publicationDate = values.publication_date !== undefined
-    ? normalizeOptionalString(values.publication_date)
-    : existing.publication_date;
+  const isCompleted = projectProgress === "completed";
+  // Evidence for a finished study is meaningless on work in progress; never keep it.
+  const dropsCompletionEvidence = publicReleaseEnabled && !isCompleted;
+  const completedOn = publicReleaseEnabled && isCompleted
+    ? (values.completed_on !== undefined ? normalizeOptionalString(values.completed_on) : existing.completed_on ?? null)
+    : null;
+  const conferencePresentedOn = publicReleaseEnabled && isCompleted && studyType === "thesis"
+    ? (values.conference_presented_on !== undefined ? normalizeOptionalString(values.conference_presented_on) : existing.conference_presented_on ?? null)
+    : null;
+  for (const [date, label] of [[completedOn, "Final defense date"], [conferencePresentedOn, "Conference presentation date"]] as const) {
+    if (date && (!isValidCalendarDate(date) || date > currentCalendarDate)) {
+      return { error: `${label} must be valid and cannot be later than today.` };
+    }
+  }
+
+  const publicationDate = dropsCompletionEvidence
+    ? null
+    : values.publication_date !== undefined
+      ? normalizeOptionalString(values.publication_date)
+      : existing.publication_date;
   if (publicationDate && (!isValidCalendarDate(publicationDate) || publicationDate > currentCalendarDate)) {
     return { error: "Publication date must be valid and cannot be later than today." };
   }
 
-  const publicationLink = values.publication_link !== undefined
-    ? normalizeOptionalString(values.publication_link)
-    : existing.publication_link;
+  const publicationLink = dropsCompletionEvidence
+    ? null
+    : values.publication_link !== undefined
+      ? normalizeOptionalString(values.publication_link)
+      : existing.publication_link;
   if (publicationLink && !isValidHttpUrl(publicationLink)) {
     return { error: "Use a valid publication URL." };
   }
 
-  const deploymentLink = values.deployment_link !== undefined
-    ? normalizeOptionalString(values.deployment_link)
-    : existing.deployment_link;
+  const deploymentLink = dropsCompletionEvidence
+    ? null
+    : values.deployment_link !== undefined
+      ? normalizeOptionalString(values.deployment_link)
+      : studyType !== "capstone" ? null : existing.deployment_link;
   if (deploymentLink) {
     if (studyType !== "capstone") {
       return { error: "Only capstones may include a deployment link." };
@@ -375,9 +445,11 @@ function validateAndMergeMetadata(
     }
   }
 
-  const conference = values.conference !== undefined
-    ? normalizeOptionalString(values.conference)
-    : existing.conference;
+  const conference = dropsCompletionEvidence || (publicReleaseEnabled && studyType !== "thesis")
+    ? null
+    : values.conference !== undefined
+      ? normalizeOptionalString(values.conference)
+      : existing.conference;
 
   const recommendations = values.recommendations !== undefined
     ? normalizeOptionalString(values.recommendations)
@@ -443,6 +515,9 @@ function validateAndMergeMetadata(
     const [progressError] = getProgressRequirementErrors({
       progress: projectProgress,
       proposalApprovedOn,
+      completedOn,
+      conferencePresentedOn,
+      publicReleaseEnabled,
       publicationDate,
       publicationLink,
       conference,
@@ -453,7 +528,7 @@ function validateAndMergeMetadata(
     }
   }
 
-  const repositoryDate = projectProgress === "completed" ? publicationDate : proposalApprovedOn;
+  const repositoryDate = projectProgress === "completed" ? (publicReleaseEnabled ? completedOn : publicationDate) : proposalApprovedOn;
   const year = repositoryDate ? Number(repositoryDate.slice(0, 4)) : existing.year;
 
   return {
@@ -466,6 +541,8 @@ function validateAndMergeMetadata(
       studyType,
       projectProgress,
       proposalApprovedOn,
+      completedOn,
+      conferencePresentedOn,
       publicationDate,
       publicationLink,
       deploymentLink: studyType === "capstone" ? deploymentLink : null,
@@ -489,6 +566,7 @@ function getRevisedFieldKeys(
     ["study_type", "study_type"],
     ["project_progress", "project_progress"],
     ["proposal_approved_on", "proposal_approved_on"],
+    ...(isSchoolPublicReleaseEnabled() ? [["completed_on", "completed_on"], ["conference_presented_on", "conference_presented_on"]] as Array<[keyof SubmitThesisInput, ReviewFieldKey]> : []),
     ["publication_date", "publication_date"],
     ["publication_link", "publication_link"],
     ["deployment_link", "deployment_link"],
@@ -608,6 +686,7 @@ export async function listSchoolReviewSubmissions(
                 'studyType', t.study_type,
                 'submittedAt', t.created_at::text,
                 'reviewStatus', t.review_status,
+                ${isSchoolPublicReleaseEnabled() ? sql`'projectProgress', t.project_progress, 'publicReleased', (t.public_released_at IS NOT NULL AND t.public_released_by IS NOT NULL),` : sql``}
                 'year', t.year,
                 'researchArea', t.research_area,
                 'abstractPreview', left(t.abstract, 400),
@@ -676,7 +755,7 @@ export async function addSchoolReviewComment(
     if (!Number.isSafeInteger(input.thesisId) || input.thesisId < 1) {
       return err(makeError("VALIDATION_FAILED", "A valid thesis id is required."));
     }
-    if (!REVIEWABLE_FIELDS.includes(input.fieldKey)) {
+    if (!REVIEWABLE_FIELDS.includes(input.fieldKey) || (!isSchoolPublicReleaseEnabled() && (input.fieldKey === "completed_on" || input.fieldKey === "conference_presented_on"))) {
       return err(makeError("VALIDATION_FAILED", "A valid review field is required."));
     }
 
@@ -894,6 +973,7 @@ export async function setSchoolReviewStatus(
           review_status,
           project_progress,
           proposal_approved_on::text AS proposal_approved_on,
+          ${releaseColumns(txSql)}
           publication_date::text AS publication_date,
           publication_link,
           deployment_link,
@@ -936,6 +1016,9 @@ export async function setSchoolReviewStatus(
         const [progressError] = getProgressRequirementErrors({
           progress: thesis.project_progress,
           proposalApprovedOn: thesis.proposal_approved_on,
+          completedOn: thesis.completed_on,
+          conferencePresentedOn: thesis.study_type === "thesis" ? thesis.conference_presented_on : null,
+          publicReleaseEnabled: isSchoolPublicReleaseEnabled(),
           publicationDate: thesis.publication_date,
           publicationLink: thesis.publication_link,
           conference: thesis.conference,
@@ -973,9 +1056,13 @@ export async function setSchoolReviewStatus(
       await txSql`
         UPDATE ${txSql(getSchoolTableIdentifier("theses"))}
         SET review_status = ${input.nextStatus},
+            ${hasPublicRelease(thesis) ? txSql`public_released_at = NULL, public_released_by = NULL,` : txSql``}
             updated_at = now()
         WHERE id = ${input.thesisId}
       `;
+      if (hasPublicRelease(thesis)) {
+        await recordReleaseWithdrawal(txSql, input.thesisId, reviewer.id, "Public access withdrawn because review status changed.", thesis, input.nextStatus);
+      }
 
       await txSql`
         INSERT INTO ${txSql(getSchoolTableIdentifier("thesis_audits"))} (
@@ -1041,6 +1128,97 @@ export async function finalizeSchoolReviewAcceptance(
   }
 }
 
+export async function setSchoolPublicRelease(input: {
+  thesisId: number;
+  makePublic: boolean;
+  evidenceConfirmed?: boolean;
+  expectedVersion?: string;
+}): Promise<ServiceResult<ReviewSubmission>> {
+  try {
+    if (!isSchoolPublicReleaseEnabled() || !(await isSchoolThesisUploadEnabled())) {
+      return err(makeError("NOT_FOUND", "Public release is not enabled."));
+    }
+    if (!Number.isSafeInteger(input.thesisId) || input.thesisId < 1 || typeof input.makePublic !== "boolean") {
+      return err(makeError("VALIDATION_FAILED", "A valid release request is required."));
+    }
+    const reviewer = await requireRole(["admin", "moderator"]);
+    const sql = getSchoolWritePool();
+    await sql.begin(async (tx) => {
+      const txSql = tx as unknown as ReturnType<typeof postgres>;
+      const [thesis] = await txSql<SchoolThesisReviewRow[]>`
+        SELECT id, ${releaseColumns(txSql)} study_type, project_progress, review_status,
+               proposal_approved_on::text AS proposal_approved_on,
+               conference, deployment_link, submitted_by_user_id
+        FROM ${txSql(getSchoolTableIdentifier("theses"))}
+        WHERE id = ${input.thesisId}
+        FOR UPDATE
+      `;
+      if (!thesis) throw makeError("NOT_FOUND", "Thesis not found.");
+      if (reviewer.role === "moderator" && thesis.submitted_by_user_id === reviewer.id) {
+        throw makeError("FORBIDDEN", "Another moderator or administrator must manage public access to your study.");
+      }
+      if (thesis.review_status !== "accepted") {
+        throw makeError("VALIDATION_FAILED", "Only accepted studies can be publicly released.");
+      }
+      if (hasPublicRelease(thesis) === input.makePublic) return;
+
+      if (!input.makePublic) {
+        await txSql`UPDATE ${txSql(getSchoolTableIdentifier("theses"))}
+          SET public_released_at = NULL, public_released_by = NULL, updated_at = now()
+          WHERE id = ${input.thesisId}`;
+        await recordReleaseWithdrawal(txSql, input.thesisId, reviewer.id, "Staff withdrew public access.", thesis);
+        return;
+      }
+      if (!input.expectedVersion || input.expectedVersion !== thesis.release_version) {
+        throw makeError("VALIDATION_FAILED", "The submission has changed. Reload and review the current evidence before release.");
+      }
+
+      const [primaryFile] = await txSql<SchoolPrimaryFileRow[]>`
+        SELECT id, storage_key, byte_size FROM ${txSql(getSchoolTableIdentifier("thesis_files"))}
+        WHERE thesis_id = ${input.thesisId} AND is_primary = true AND content_type = 'application/pdf'
+        LIMIT 1
+      `;
+      const [releaseError] = getPublicReleaseRequirementErrors({
+        progress: thesis.project_progress,
+        studyType: thesis.study_type,
+        proposalApprovedOn: thesis.proposal_approved_on,
+        completedOn: thesis.completed_on ?? null,
+        conferencePresentedOn: thesis.conference_presented_on ?? null,
+        conference: thesis.conference,
+        hasPrimaryPdf: Boolean(primaryFile),
+        evidenceConfirmed: input.evidenceConfirmed === true,
+        today: getCurrentCalendarDate(),
+      });
+      if (releaseError) throw makeError("VALIDATION_FAILED", releaseError);
+      try {
+        const pdf = await openVerifiedSchoolPdf(primaryFile.storage_key);
+        await pdf.stream.cancel();
+        if (pdf.size !== Number(primaryFile.byte_size)) throw new Error("PDF size mismatch");
+      } catch {
+        throw makeError("VALIDATION_FAILED", "The final PDF could not be verified on the school storage server.");
+      }
+      await txSql`UPDATE ${txSql(getSchoolTableIdentifier("theses"))}
+        SET public_released_at = now(), public_released_by = ${reviewer.id}, updated_at = now()
+        WHERE id = ${input.thesisId}`;
+      await txSql`
+        INSERT INTO ${txSql(getSchoolTableIdentifier("thesis_audits"))}
+          (thesis_id, changed_by_user_id, event, change_description, change_details)
+        VALUES (${input.thesisId}, ${reviewer.id}, 'public_released', 'Staff verified release requirements and permission to share.',
+          ${JSON.stringify({ from: "university_only", to: "public", studyType: thesis.study_type,
+            completedOn: thesis.completed_on, conference: thesis.conference,
+            conferencePresentedOn: thesis.conference_presented_on, deploymentLink: thesis.deployment_link,
+            deploymentVerified: thesis.study_type === "capstone", permissionToShareConfirmed: true,
+            selfReleased: thesis.submitted_by_user_id === reviewer.id,
+            primaryFileId: Number(primaryFile.id) })}::jsonb)
+      `;
+    });
+    const refreshed = await loadSchoolReviewBundle(sql, input.thesisId);
+    return refreshed ? ok(refreshed) : err(makeError("NOT_FOUND", "Thesis not found."));
+  } catch (error) {
+    return err(normalizeServiceError(error, "Public access could not be changed."));
+  }
+}
+
 export async function adminUpdateSchoolSubmissionMetadata(
   input: AdminUpdateSubmissionMetadataInput,
 ): Promise<ServiceResult<ReviewSubmission>> {
@@ -1076,6 +1254,7 @@ export async function adminUpdateSchoolSubmissionMetadata(
           review_status,
           project_progress,
           proposal_approved_on::text AS proposal_approved_on,
+          ${releaseColumns(txSql)}
           publication_date::text AS publication_date,
           publication_link,
           deployment_link,
@@ -1141,6 +1320,8 @@ export async function adminUpdateSchoolSubmissionMetadata(
           studyType: thesis.study_type,
           projectProgress: thesis.project_progress,
           proposalApprovedOn: thesis.proposal_approved_on,
+          completedOn: thesis.completed_on,
+          conferencePresentedOn: thesis.conference_presented_on,
           publicationDate: thesis.publication_date,
           publicationLink: thesis.publication_link,
           deploymentLink: thesis.deployment_link,
@@ -1163,6 +1344,8 @@ export async function adminUpdateSchoolSubmissionMetadata(
           studyType: next.studyType,
           projectProgress: next.projectProgress,
           proposalApprovedOn: next.proposalApprovedOn,
+          completedOn: next.completedOn ?? undefined,
+          conferencePresentedOn: next.conferencePresentedOn ?? undefined,
           publicationDate: next.publicationDate,
           publicationLink: next.publicationLink,
           deploymentLink: next.deploymentLink,
@@ -1181,6 +1364,9 @@ export async function adminUpdateSchoolSubmissionMetadata(
         },
       );
 
+      const releaseCriticalFields: ReviewFieldKey[] = ["study_type", "project_progress", "proposal_approved_on", "completed_on", "conference_presented_on", "conference", "deployment_link", "authors", "advisers"];
+      const criticalEdits = editedFieldKeys.filter((key) => releaseCriticalFields.includes(key));
+      const revokeRelease = hasPublicRelease(thesis) && criticalEdits.length > 0;
       await txSql`
         UPDATE ${txSql(getSchoolTableIdentifier("theses"))}
         SET
@@ -1192,6 +1378,8 @@ export async function adminUpdateSchoolSubmissionMetadata(
           study_type = ${next.studyType},
           project_progress = ${next.projectProgress},
           proposal_approved_on = ${next.proposalApprovedOn},
+          ${isSchoolPublicReleaseEnabled() ? txSql`completed_on = ${next.completedOn}, conference_presented_on = ${next.conferencePresentedOn},` : txSql``}
+          ${revokeRelease ? txSql`public_released_at = NULL, public_released_by = NULL,` : txSql``}
           publication_date = ${next.publicationDate},
           publication_link = ${next.publicationLink},
           deployment_link = ${next.deploymentLink},
@@ -1201,6 +1389,9 @@ export async function adminUpdateSchoolSubmissionMetadata(
           updated_at = now()
         WHERE id = ${input.thesisId}
       `;
+      if (revokeRelease) {
+        await recordReleaseWithdrawal(txSql, input.thesisId, reviewer.id, "Public access withdrawn because release evidence changed.", thesis, "accepted", criticalEdits);
+      }
 
       if (next.normalizedAuthors) {
         await txSql`DELETE FROM ${txSql(getSchoolTableIdentifier("thesis_authors"))} WHERE thesis_id = ${input.thesisId}`;
@@ -1334,8 +1525,8 @@ export async function adminReplaceSchoolSubmissionPdf(
     try {
       await sql.begin(async (tx) => {
         const txSql = tx as unknown as ReturnType<typeof postgres>;
-        const [thesis] = await txSql<{ id: number | string; review_status: ReviewStatus }[]>`
-          SELECT id, review_status
+        const [thesis] = await txSql<SchoolThesisReviewRow[]>`
+          SELECT id, ${releaseColumns(txSql)} review_status, study_type, conference, deployment_link
           FROM ${txSql(getSchoolTableIdentifier("theses"))}
           WHERE id = ${input.thesisId}
           FOR UPDATE
@@ -1383,9 +1574,12 @@ export async function adminReplaceSchoolSubmissionPdf(
 
         await txSql`
           UPDATE ${txSql(getSchoolTableIdentifier("theses"))}
-          SET updated_at = now()
+          SET ${hasPublicRelease(thesis) ? txSql`public_released_at = NULL, public_released_by = NULL,` : txSql``} updated_at = now()
           WHERE id = ${input.thesisId}
         `;
+        if (hasPublicRelease(thesis)) {
+          await recordReleaseWithdrawal(txSql, input.thesisId, reviewer.id, "Public access withdrawn because the primary PDF changed.", thesis);
+        }
 
         await txSql`
           UPDATE ${txSql(getSchoolTableIdentifier("thesis_review_comments"))}
@@ -1552,6 +1746,7 @@ export async function saveFlaggedSchoolSubmissionCorrection(input: {
             review_status,
             project_progress,
             proposal_approved_on::text AS proposal_approved_on,
+            ${releaseColumns(txSql)}
             publication_date::text AS publication_date,
             publication_link,
             deployment_link,
@@ -1607,6 +1802,7 @@ export async function saveFlaggedSchoolSubmissionCorrection(input: {
             study_type = ${next.studyType},
             project_progress = ${next.projectProgress},
             proposal_approved_on = ${next.proposalApprovedOn},
+            ${isSchoolPublicReleaseEnabled() ? txSql`completed_on = ${next.completedOn}, conference_presented_on = ${next.conferencePresentedOn},` : txSql``}
             publication_date = ${next.publicationDate},
             publication_link = ${next.publicationLink},
             deployment_link = ${next.deploymentLink},
@@ -1763,6 +1959,7 @@ export async function resubmitFlaggedSchoolSubmission(
           review_status,
           project_progress,
           proposal_approved_on::text AS proposal_approved_on,
+          ${releaseColumns(txSql)}
           publication_date::text AS publication_date,
           publication_link,
           deployment_link,

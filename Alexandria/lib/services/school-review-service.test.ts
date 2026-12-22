@@ -15,6 +15,7 @@ import {
   resubmitFlaggedSchoolSubmission,
   saveFlaggedSchoolSubmissionCorrection,
   setSchoolReviewStatus,
+  setSchoolPublicRelease,
 } from "./school-review-service";
 import { getSchoolWritePool, isSchoolThesisUploadEnabled } from "./school-thesis-upload-config";
 import type { CurrentUser } from "./types";
@@ -73,6 +74,9 @@ function createSqlMock(
     if (!isTemplateStringsArray(firstArg)) {
       return firstArg;
     }
+    if (!/^\s*(SELECT|WITH|INSERT|UPDATE|DELETE)\b/i.test(firstArg[0])) {
+      return makeIdentifier(reconstructSql(firstArg, values));
+    }
     return handler(reconstructSql(firstArg, values), values);
   });
 }
@@ -102,6 +106,11 @@ function makeDbThesis(overrides: Record<string, unknown> = {}) {
     review_status: "for_review",
     project_progress: "in_progress",
     proposal_approved_on: "2026-01-15",
+    completed_on: null,
+    conference_presented_on: null,
+    public_released_at: null,
+    public_released_by: null,
+    release_version: "2026-12-06 01:41:06+00",
     publication_date: null,
     publication_link: null,
     deployment_link: null,
@@ -123,6 +132,7 @@ describe("school-review-service", () => {
     tempRoot = await mkdtemp(path.join(os.tmpdir(), "alexandria-school-review-"));
     vi.stubEnv("DCISM_THESIS_PDF_DIR", tempRoot);
     vi.stubEnv("DCISM_POSTGRES_SCHEMA", "alexandria_scratch");
+    vi.stubEnv("APP_ENV", "staging");
     vi.mocked(isSchoolThesisUploadEnabled).mockResolvedValue(true);
   });
 
@@ -276,7 +286,7 @@ describe("school-review-service", () => {
     });
   });
 
-  it("prevents admins from accepting completed work missing a PDF or publication fields", async () => {
+  it("prevents admins from accepting completed work missing a PDF or final defense date", async () => {
     vi.mocked(requireRole).mockResolvedValue(
       makeUser({ id: "admin-1", role: "admin" }),
     );
@@ -305,6 +315,65 @@ describe("school-review-service", () => {
         message: "A final PDF is required for completed work.",
       },
     });
+  });
+
+  it("rejects a stale release confirmation before changing access", async () => {
+    vi.mocked(requireRole).mockResolvedValue(makeUser({ role: "moderator" }));
+    const tx = createSqlMock(async () => [makeDbThesis({ review_status: "accepted", project_progress: "completed" })]);
+    const sqlMock = Object.assign(createSqlMock(), { begin: vi.fn(async (callback) => callback(tx)) });
+    vi.mocked(getSchoolWritePool).mockReturnValue(sqlMock as never);
+    const result = await setSchoolPublicRelease({ thesisId: 7, makePublic: true, evidenceConfirmed: true, expectedVersion: "stale" });
+    expect(result.error?.code).toBe("VALIDATION_FAILED");
+    expect(result.error?.message).toContain("submission has changed");
+  });
+
+  it("releases a completed capstone once and withdraws it with separate audit events", async () => {
+    const moderator = makeUser({ role: "moderator" });
+    vi.mocked(requireRole).mockResolvedValue(moderator);
+    const storageKey = "11111111-2222-4333-8444-555555555555.pdf";
+    const pdf = "%PDF-1.4\nfinal study\n";
+    await writeFile(path.join(tempRoot, storageKey), pdf);
+    const primary = { id: 11, storage_key: storageKey, byte_size: Buffer.byteLength(pdf) };
+    let version = 1;
+    let thesis = makeDbThesis({
+      review_status: "accepted",
+      project_progress: "completed",
+      study_type: "capstone",
+      completed_on: "2026-02-01",
+      release_version: `2026-12-06 01:41:0${version}+00`,
+    });
+    const events: string[] = [];
+    const read = async (query: string) => {
+      if (query.includes("FROM alexandria_scratch.theses")) return [thesis];
+      if (query.includes("FROM alexandria_scratch.thesis_files")) return [primary];
+      return [];
+    };
+    const tx = createSqlMock(async (query) => {
+      if (query.includes("UPDATE alexandria_scratch.theses")) {
+        const withdrawing = query.includes("public_released_at = NULL");
+        version += 1;
+        thesis = makeDbThesis({
+          ...thesis,
+          public_released_at: withdrawing ? null : "2026-12-07T00:00:00Z",
+          public_released_by: withdrawing ? null : moderator.id,
+          release_version: `2026-12-06 01:41:0${version}+00`,
+        });
+        return [];
+      }
+      if (query.includes("INSERT INTO alexandria_scratch.thesis_audits")) {
+        events.push(query.includes("'public_released'") ? "public_released" : "public_withdrawn");
+        return [];
+      }
+      return read(query);
+    });
+    const sqlMock = Object.assign(createSqlMock(read), { begin: vi.fn(async (callback) => callback(tx)) });
+    vi.mocked(getSchoolWritePool).mockReturnValue(sqlMock as never);
+    const release = { thesisId: 7, makePublic: true, evidenceConfirmed: true, expectedVersion: thesis.release_version };
+    expect((await setSchoolPublicRelease(release)).data?.publicReleased).toBe(true);
+    // Retrying with the original expectedVersion must still succeed idempotently even after updated_at rotated.
+    expect((await setSchoolPublicRelease(release)).data?.publicReleased).toBe(true);
+    expect((await setSchoolPublicRelease({ thesisId: 7, makePublic: false })).data?.publicReleased).toBe(false);
+    expect(events).toEqual(["public_released", "public_withdrawn"]);
   });
 
   it("allows an admin to self-approve a valid submission and records self_approved audit details", async () => {
@@ -735,5 +804,280 @@ describe("school-review-service", () => {
     expect(auditInsert?.values).toContain(
       "Administrator replaced the primary PDF: Uploaded corrupt scan",
     );
+  });
+
+  describe("admin metadata edits and public release", () => {
+    const admin = () => makeUser({ id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", role: "admin" });
+
+    function setupAdminEdit(thesis: ReturnType<typeof makeDbThesis>) {
+      vi.mocked(requireRole).mockResolvedValue(admin());
+      const txQueries: Array<{ query: string; values: unknown[] }> = [];
+      const sqlMock = Object.assign(
+        createSqlMock(async (sqlText) => {
+          if (sqlText.includes("FROM alexandria_scratch.theses")) return [thesis];
+          return [];
+        }),
+        {
+          begin: vi.fn(async (callback: (tx: unknown) => Promise<unknown>) => {
+            const txFn = createSqlMock(async (queryText, values) => {
+              txQueries.push({ query: queryText, values });
+              if (queryText.includes("FROM alexandria_scratch.theses")) return [thesis];
+              if (queryText.includes("FROM alexandria_scratch.thesis_files")) return [{ id: 1 }];
+              return [];
+            });
+            return callback(txFn);
+          }),
+        },
+      );
+      vi.mocked(getSchoolWritePool).mockReturnValue(sqlMock as never);
+      return txQueries;
+    }
+
+    const releasedThesis = (overrides: Record<string, unknown> = {}) => makeDbThesis({
+      review_status: "accepted",
+      project_progress: "completed",
+      study_type: "thesis",
+      completed_on: "2026-02-01",
+      conference: "Old Conf",
+      conference_presented_on: "2026-03-01",
+      public_released_at: "2026-03-05T00:00:00Z",
+      public_released_by: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+      ...overrides,
+    });
+
+    it("keeps public release when only optional journal fields change and maps a missing publication date to null", async () => {
+      const txQueries = setupAdminEdit(releasedThesis());
+
+      const result = await adminUpdateSchoolSubmissionMetadata({
+        thesisId: 7,
+        values: { publication_link: "https://example.org/journal-paper" },
+        correctionReason: "Added journal link",
+      });
+
+      expect(result.error).toBeNull();
+      expect(result.data?.publicationDate).toBeNull();
+      const update = txQueries.find((entry) => entry.query.includes("UPDATE alexandria_scratch.theses"));
+      expect(update?.query).not.toContain("public_released_at = NULL");
+      expect(txQueries.some((entry) => entry.query.includes("'public_withdrawn'"))).toBe(false);
+    });
+
+    it("withdraws public release when release evidence changes and records which fields caused it", async () => {
+      const txQueries = setupAdminEdit(releasedThesis());
+
+      const result = await adminUpdateSchoolSubmissionMetadata({
+        thesisId: 7,
+        values: { conference: "New Conf" },
+        correctionReason: "Corrected conference name",
+      });
+
+      expect(result.error).toBeNull();
+      const update = txQueries.find((entry) => entry.query.includes("UPDATE alexandria_scratch.theses"));
+      expect(update?.query).toContain("public_released_at = NULL");
+      const withdrawal = txQueries.find((entry) => entry.query.includes("'public_withdrawn'"));
+      expect(withdrawal).toBeDefined();
+      const details = JSON.parse(String(withdrawal!.values.find((value) => typeof value === "string" && value.startsWith("{"))));
+      expect(details.editedFields).toContain("conference");
+    });
+
+    it("clears completion and conference evidence when progress is moved back to work in progress", async () => {
+      const txQueries = setupAdminEdit(releasedThesis({
+        public_released_at: null,
+        public_released_by: null,
+        publication_date: "2026-04-01",
+        publication_link: "https://example.org/p",
+      }));
+
+      const result = await adminUpdateSchoolSubmissionMetadata({
+        thesisId: 7,
+        values: { project_progress: "in_progress" },
+        correctionReason: "Defense was recorded by mistake",
+      });
+
+      expect(result.error).toBeNull();
+      const update = txQueries.find((entry) => entry.query.includes("UPDATE alexandria_scratch.theses"));
+      expect(update?.values).toContain("2026-01-15");
+      for (const stale of ["2026-02-01", "2026-03-01", "2026-04-01", "Old Conf", "https://example.org/p"]) {
+        expect(update?.values).not.toContain(stale);
+      }
+    });
+
+    it("clears conference evidence when a thesis is changed to a capstone", async () => {
+      const txQueries = setupAdminEdit(releasedThesis({ public_released_at: null, public_released_by: null }));
+
+      const result = await adminUpdateSchoolSubmissionMetadata({
+        thesisId: 7,
+        values: { study_type: "capstone" },
+        correctionReason: "Wrong study type",
+      });
+
+      expect(result.error).toBeNull();
+      const update = txQueries.find((entry) => entry.query.includes("UPDATE alexandria_scratch.theses"));
+      expect(update?.values).not.toContain("Old Conf");
+      expect(update?.values).not.toContain("2026-03-01");
+    });
+
+    it("validates thesis conference evidence, blocks moderator self-release, checks PDF size on disk, and records selfReleased", async () => {
+      const storageKey = "22222222-3333-4444-8555-666666666666.pdf";
+      const pdf = "%PDF-1.4\nthesis study\n";
+      await writeFile(path.join(tempRoot, storageKey), pdf);
+      const primary = { id: 12, storage_key: storageKey, byte_size: Buffer.byteLength(pdf) };
+
+      // 1) Moderator self-release is forbidden.
+      const moderator = makeUser({ id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", role: "moderator" });
+      vi.mocked(requireRole).mockResolvedValue(moderator);
+      let thesis: Record<string, unknown> = releasedThesis({
+        submitted_by_user_id: moderator.id,
+        public_released_at: null,
+        public_released_by: null,
+      });
+      const read = async (query: string) => {
+        if (query.includes("FROM alexandria_scratch.theses")) return [thesis];
+        if (query.includes("FROM alexandria_scratch.thesis_files")) return [primary];
+        return [];
+      };
+      const auditDetails: Record<string, unknown>[] = [];
+      const tx = createSqlMock(async (query, values) => {
+        if (query.includes("INSERT INTO alexandria_scratch.thesis_audits")) {
+          const jsonArg = values.find((value): value is string => typeof value === "string" && value.startsWith("{"));
+          if (jsonArg) auditDetails.push(JSON.parse(jsonArg));
+        }
+        if (query.includes("UPDATE alexandria_scratch.theses")) {
+          thesis = { ...thesis, public_released_at: "2026-12-07T00:00:00Z", public_released_by: moderator.id };
+        }
+        return read(query);
+      });
+      vi.mocked(getSchoolWritePool).mockReturnValue(Object.assign(createSqlMock(read), { begin: vi.fn(async (cb) => cb(tx)) }) as never);
+
+      const selfMod = await setSchoolPublicRelease({ thesisId: 7, makePublic: true, evidenceConfirmed: true, expectedVersion: String(thesis.release_version) });
+      expect(selfMod.error?.code).toBe("FORBIDDEN");
+
+      // 2) Thesis missing conference presentation date is rejected.
+      vi.mocked(requireRole).mockResolvedValue(admin());
+      thesis = releasedThesis({ public_released_at: null, public_released_by: null, conference_presented_on: null });
+      const missingDate = await setSchoolPublicRelease({ thesisId: 7, makePublic: true, evidenceConfirmed: true, expectedVersion: String(thesis.release_version) });
+      expect(missingDate.error?.code).toBe("VALIDATION_FAILED");
+
+      // 3) PDF byte size mismatch fails before releasing.
+      thesis = releasedThesis({ public_released_at: null, public_released_by: null });
+      const origSize = primary.byte_size;
+      primary.byte_size = origSize + 100;
+      const mismatch = await setSchoolPublicRelease({ thesisId: 7, makePublic: true, evidenceConfirmed: true, expectedVersion: String(thesis.release_version) });
+      expect(mismatch.error?.code).toBe("VALIDATION_FAILED");
+      expect(mismatch.error?.message).toContain("verified on the school storage server");
+
+      // 4) Valid thesis release records selfReleased = false when admin differs from submitter.
+      primary.byte_size = origSize;
+      const released = await setSchoolPublicRelease({ thesisId: 7, makePublic: true, evidenceConfirmed: true, expectedVersion: String(thesis.release_version) });
+      expect(released.error).toBeNull();
+      expect(released.data?.publicReleased).toBe(true);
+      expect(auditDetails.at(-1)).toMatchObject({
+        from: "university_only",
+        to: "public",
+        studyType: "thesis",
+        selfReleased: false,
+      });
+    });
+
+    it("withdraws public release when status changes or primary PDF is replaced", async () => {
+      vi.mocked(requireRole).mockResolvedValue(admin());
+      const released = releasedThesis();
+      const statusQueries: string[] = [];
+      const statusTx = createSqlMock(async (query) => {
+        statusQueries.push(query);
+        if (query.includes("FROM alexandria_scratch.theses")) return [released];
+        return [];
+      });
+      vi.mocked(getSchoolWritePool).mockReturnValue(Object.assign(createSqlMock(async () => [released]), { begin: vi.fn(async (cb) => cb(statusTx)) }) as never);
+
+      const statusResult = await setSchoolReviewStatus({ thesisId: 7, nextStatus: "for_review" });
+      expect(statusResult.error).toBeNull();
+      expect(statusQueries.some((q) => q.includes("UPDATE alexandria_scratch.theses") && q.includes("public_released_at = NULL"))).toBe(true);
+      expect(statusQueries.some((q) => q.includes("'public_withdrawn'"))).toBe(true);
+
+      const oldKey = "77777777-7777-4777-8777-777777777777.pdf";
+      await writeFile(path.join(tempRoot, oldKey), "%PDF-1.4 old");
+      const pdfQueries: string[] = [];
+      const pdfTx = createSqlMock(async (query) => {
+        pdfQueries.push(query);
+        if (query.includes("FROM alexandria_scratch.theses")) return [released];
+        if (query.includes("FROM alexandria_scratch.thesis_files")) return [{ id: 4, storage_key: oldKey }];
+        return [];
+      });
+      vi.mocked(getSchoolWritePool).mockReturnValue(Object.assign(createSqlMock(async () => [released]), { begin: vi.fn(async (cb) => cb(pdfTx)) }) as never);
+
+      const pdfResult = await adminReplaceSchoolSubmissionPdf({
+        thesisId: 7,
+        file: new File(["%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF"], "new.pdf", { type: "application/pdf" }),
+        correctionReason: "Updated final scan",
+      });
+      expect(pdfResult.error).toBeNull();
+      expect(pdfQueries.some((q) => q.includes("UPDATE alexandria_scratch.theses") && q.includes("public_released_at = NULL"))).toBe(true);
+      expect(pdfQueries.some((q) => q.includes("'public_withdrawn'"))).toBe(true);
+    });
+
+    it("omits all four public-release columns when querying the production schema", async () => {
+      vi.stubEnv("APP_ENV", "production");
+      vi.stubEnv("DCISM_POSTGRES_SCHEMA", "alexandria_prod_db");
+      vi.mocked(requireRole).mockResolvedValue(admin());
+      const queries: string[] = [];
+      const sqlMock = createSqlMock(async (query) => {
+        queries.push(query);
+        if (query.includes("FROM alexandria_prod_db.theses")) return [makeDbThesis({ review_status: "accepted" })];
+        return [];
+      });
+      vi.mocked(getSchoolWritePool).mockReturnValue(sqlMock as never);
+
+      await listSchoolReviewSubmissions({ reviewStatus: "accepted" });
+      for (const query of queries) {
+        expect(query).not.toContain("completed_on");
+        expect(query).not.toContain("conference_presented_on");
+        expect(query).not.toContain("public_released_at");
+        expect(query).not.toContain("public_released_by");
+      }
+    });
+
+    it("clears a capstone deployment_link when switched to thesis on production school Postgres", async () => {
+      vi.stubEnv("APP_ENV", "production");
+      vi.stubEnv("DCISM_POSTGRES_SCHEMA", "alexandria_prod_db");
+      vi.mocked(requireRole).mockResolvedValue(admin());
+      const capstone = makeDbThesis({
+        review_status: "for_review",
+        project_progress: "in_progress",
+        study_type: "capstone",
+        deployment_link: "https://demo.example.org",
+      });
+      const txQueries: Array<{ query: string; values: unknown[] }> = [];
+      const tx = createSqlMock(async (query, values) => {
+        txQueries.push({ query, values });
+        if (query.includes("FROM alexandria_prod_db.theses")) return [capstone];
+        return [];
+      });
+      vi.mocked(getSchoolWritePool).mockReturnValue(
+        Object.assign(createSqlMock(async () => [capstone]), { begin: vi.fn(async (cb) => cb(tx)) }) as never,
+      );
+
+      const result = await adminUpdateSchoolSubmissionMetadata({
+        thesisId: 7,
+        values: { study_type: "thesis" },
+        correctionReason: "Was actually a thesis",
+      });
+
+      expect(result.error).toBeNull();
+      const update = txQueries.find((entry) => entry.query.includes("UPDATE alexandria_prod_db.theses"));
+      expect(update?.values).not.toContain("https://demo.example.org");
+    });
+
+    it("rejects conference_presented_on earlier than proposal_approved_on during admin metadata edits", async () => {
+      setupAdminEdit(releasedThesis({ public_released_at: null, public_released_by: null }));
+
+      const result = await adminUpdateSchoolSubmissionMetadata({
+        thesisId: 7,
+        values: { conference_presented_on: "2026-01-01" },
+        correctionReason: "Typo in presentation date",
+      });
+
+      expect(result.error?.code).toBe("VALIDATION_FAILED");
+      expect(result.error?.message).toBe("Conference presentation date cannot be earlier than the proposal approval date.");
+    });
   });
 });
