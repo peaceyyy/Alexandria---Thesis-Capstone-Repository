@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { requireRole } from "@/lib/services/_guards";
 import { makeError } from "@/lib/services/result";
 import { getSchoolAdminDashboardSnapshot } from "@/lib/services/school-admin-dashboard-service";
@@ -26,7 +26,10 @@ type SqlFragment = { __fragment: true; text: string };
 function createMockSql(rowsToReturn: unknown[]) {
   const capturedQueries: string[] = [];
 
-  const sql = (strings: TemplateStringsArray, ...values: unknown[]) => {
+  const sql = (strings: TemplateStringsArray | string, ...values: unknown[]) => {
+    if (typeof strings === "string") {
+      return { __fragment: true, text: strings } satisfies SqlFragment;
+    }
     const text = strings.reduce((acc, chunk, index) => {
       if (index >= values.length) return acc + chunk;
       const value = values[index];
@@ -51,6 +54,8 @@ function createMockSql(rowsToReturn: unknown[]) {
 describe("getSchoolAdminDashboardSnapshot", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.stubEnv("DCISM_POSTGRES_SCHEMA", "alexandria_scratch");
+    vi.stubEnv("APP_ENV", "staging");
     vi.mocked(isSchoolThesisUploadEnabled).mockResolvedValue(true);
     vi.mocked(requireRole).mockResolvedValue({
       id: "admin-1",
@@ -62,6 +67,10 @@ describe("getSchoolAdminDashboardSnapshot", () => {
       created_at: "2026-12-01T00:00:00.000Z",
     });
     vi.mocked(loadSupabaseUserNames).mockResolvedValue(new Map());
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
   it("returns NOT_FOUND when school thesis upload mode is disabled", async () => {

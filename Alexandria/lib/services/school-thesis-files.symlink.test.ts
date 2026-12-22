@@ -4,11 +4,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { openVerifiedSchoolPdf } from "./school-thesis-files";
 
 vi.mock("server-only", () => ({}));
-vi.mock("node:fs/promises", () => ({
-  lstat: vi.fn(),
-  open: vi.fn(),
-  realpath: vi.fn(),
-}));
+vi.mock("node:fs/promises", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:fs/promises")>();
+  const lstat = vi.fn();
+  const open = vi.fn();
+  const realpath = vi.fn();
+  return {
+    ...actual,
+    default: { ...actual, lstat, open, realpath },
+    lstat,
+    open,
+    realpath,
+  };
+});
 
 const VALID_KEY = "11111111-2222-4333-8444-555555555555.pdf";
 const ROOT_DIR = path.resolve("/data/users/s24103175/alexandria-data/staging/thesis-pdfs");

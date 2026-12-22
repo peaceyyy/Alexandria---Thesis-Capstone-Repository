@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { requireRole } from "@/lib/services/_guards";
 import { listSchoolReviewSubmissions } from "@/lib/services/school-review-service";
 import {
@@ -31,7 +31,10 @@ type SqlFragment = { __fragment: true; text: string; params: unknown[] };
 function createMockSql() {
   const executed: Array<{ text: string; params: unknown[] }> = [];
 
-  const sql = (strings: TemplateStringsArray, ...values: unknown[]) => {
+  const sql = (strings: TemplateStringsArray | string, ...values: unknown[]) => {
+    if (typeof strings === "string") {
+      return { __fragment: true, text: strings, params: [] } satisfies SqlFragment;
+    }
     const params: unknown[] = [];
     const text = strings.reduce((acc, chunk, index) => {
       if (index >= values.length) return acc + chunk;
@@ -60,6 +63,8 @@ function createMockSql() {
 describe("listSchoolReviewSubmissions search scopes", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.stubEnv("DCISM_POSTGRES_SCHEMA", "alexandria_scratch");
+    vi.stubEnv("APP_ENV", "staging");
     vi.mocked(isSchoolThesisUploadEnabled).mockResolvedValue(true);
     vi.mocked(requireRole).mockResolvedValue({
       id: "admin-1",
@@ -70,6 +75,10 @@ describe("listSchoolReviewSubmissions search scopes", () => {
       affiliation: "professor",
       created_at: "2026-12-01T00:00:00.000Z",
     });
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
   it("filters thesis_authors by contribution_role = 'adviser' when searchScope is adviser", async () => {
