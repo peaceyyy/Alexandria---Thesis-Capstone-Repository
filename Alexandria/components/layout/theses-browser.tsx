@@ -125,6 +125,9 @@ function ThesesBrowserInner({
 
   const currentQuery = searchParams.toString();
   const currentBrowseHref = `${pathname}${currentQuery ? `?${currentQuery}` : ""}`;
+  const returnToQuery = currentBrowseHref !== "/home"
+    ? `?returnTo=${encodeURIComponent(currentBrowseHref)}`
+    : "";
   const totalCount = pagination?.total_count ?? items.length;
   const totalPages = pagination ? Math.max(1, Math.ceil(totalCount / pagination.limit)) : 1;
   const goToPage = (page: number) => {
@@ -472,7 +475,7 @@ function ThesesBrowserInner({
                 return (
                   <Link
                     key={item.id}
-                    href={`/school/theses/${item.id}?returnTo=${encodeURIComponent(currentBrowseHref)}`}
+                    href={`/school/theses/${item.id}${returnToQuery}`}
                     className={viewMode === "comfortable" ? "block h-full" : "block"}
                   >
                     {card}
@@ -492,7 +495,7 @@ function ThesesBrowserInner({
               ) : (
                 <Link
                   key={item.id}
-                  href={`/theses/${item.id}?returnTo=${encodeURIComponent(currentBrowseHref)}`}
+                  href={`/theses/${item.id}${returnToQuery}`}
                   className={viewMode === "comfortable" ? "block h-full" : "block"}
                 >
                   {card}
