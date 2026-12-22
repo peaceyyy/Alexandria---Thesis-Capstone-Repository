@@ -14,6 +14,7 @@ import type { DemoTemplate } from "../_lib/fixtures";
 type DemoReviewProps = {
   onGoToStep: (step: number) => void;
   template: DemoTemplate;
+  publicReleaseEnabled?: boolean;
 };
 
 function ReviewSection({ title, step, children, onGoToStep }: {
@@ -33,7 +34,7 @@ function ReviewSection({ title, step, children, onGoToStep }: {
   );
 }
 
-export function DemoReview({ onGoToStep, template }: DemoReviewProps) {
+export function DemoReview({ onGoToStep, template, publicReleaseEnabled = false }: DemoReviewProps) {
   const { getValues } = useFormContext<FormValues>();
   const values = getValues();
   const fileName = template === "thesis" ? "sample-thesis.pdf" : "sample-capstone.pdf";
@@ -49,7 +50,19 @@ export function DemoReview({ onGoToStep, template }: DemoReviewProps) {
           <div><dt className="text-muted-foreground">Title</dt><dd className="font-medium">{values.title}</dd></div>
           <div><dt className="text-muted-foreground">Department</dt><dd className="font-medium">{values.department}</dd></div>
           <div><dt className="text-muted-foreground">Study type</dt><dd className="font-medium capitalize">{values.type_of_study}</dd></div>
-          <div><dt className="text-muted-foreground">Publication date</dt><dd className="font-medium">{values.publication_date}</dd></div>
+          {publicReleaseEnabled ? (
+            <>
+              <div><dt className="text-muted-foreground">Progress</dt><dd className="font-medium">{values.project_progress === "completed" ? "Completed" : "Work in progress"}</dd></div>
+              {values.project_progress === "completed" && (
+                <div><dt className="text-muted-foreground">Final defense date</dt><dd className="font-medium">{values.completed_on || "Not provided"}</dd></div>
+              )}
+              {values.project_progress === "completed" && values.type_of_study === "thesis" && (
+                <div><dt className="text-muted-foreground">Conference presentation date</dt><dd className="font-medium">{values.conference_presented_on || "Not provided"}</dd></div>
+              )}
+            </>
+          ) : (
+            <div><dt className="text-muted-foreground">Publication date</dt><dd className="font-medium">{values.publication_date}</dd></div>
+          )}
         </dl>
       </ReviewSection>
       <ReviewSection title="People" step={3} onGoToStep={onGoToStep}>

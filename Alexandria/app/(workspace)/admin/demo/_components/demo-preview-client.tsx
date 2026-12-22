@@ -23,7 +23,15 @@ function DetailBlock({ label, children }: { label: string; children: React.React
   );
 }
 
-function SampleRecord({ template, values }: { template: DemoTemplate; values: FormValues }) {
+function SampleRecord({
+  template,
+  values,
+  publicReleaseEnabled,
+}: {
+  template: DemoTemplate;
+  values: FormValues;
+  publicReleaseEnabled: boolean;
+}) {
   const fileName = template === "thesis" ? "sample-thesis.pdf" : "sample-capstone.pdf";
   const authors = values.authors.filter((person) => person.contribution_role === "author");
   const advisers = values.authors.filter((person) => person.contribution_role === "adviser");
@@ -34,6 +42,11 @@ function SampleRecord({ template, values }: { template: DemoTemplate; values: Fo
         <div className="flex flex-wrap items-center gap-2">
           <Badge variant="outline" className="border-[var(--color-brand-bright)]/40 bg-[var(--color-brand-bright)]/10 text-[var(--color-brand-bright)]">Sample record</Badge>
           <Badge variant="secondary" className="capitalize">{values.type_of_study}</Badge>
+          {publicReleaseEnabled && (
+            <Badge variant="outline">
+              {values.project_progress === "completed" ? "Completed · University only" : "Work in progress · University only"}
+            </Badge>
+          )}
           <span className="text-xs text-[var(--color-text-muted)]">Preview only · not published</span>
         </div>
         <h1 className="mt-4 text-2xl font-semibold tracking-tight text-[var(--color-text)] sm:text-3xl">{values.title}</h1>
@@ -46,9 +59,30 @@ function SampleRecord({ template, values }: { template: DemoTemplate; values: Fo
             <h2 className="text-base font-semibold text-[var(--color-text)]">Study details</h2>
             <dl className="mt-4 grid gap-5 sm:grid-cols-2">
               <DetailBlock label="Department">{values.department}</DetailBlock>
-              <DetailBlock label="Publication date">{values.publication_date}</DetailBlock>
-              <DetailBlock label="Presentation">{values.conference}</DetailBlock>
-              {values.deployment_link && <DetailBlock label="Sample deployment URL"><span className="break-all font-mono text-xs text-[var(--color-text-muted)]">{values.deployment_link}</span></DetailBlock>}
+              {publicReleaseEnabled ? (
+                <>
+                  {values.project_progress === "completed" && values.completed_on && (
+                    <DetailBlock label="Final defense date">{values.completed_on}</DetailBlock>
+                  )}
+                  {values.project_progress === "completed" && values.type_of_study === "thesis" && values.conference_presented_on && (
+                    <DetailBlock label="Conference presentation date">{values.conference_presented_on}</DetailBlock>
+                  )}
+                  {values.project_progress === "completed" && values.publication_date && (
+                    <DetailBlock label="Publication date">{values.publication_date}</DetailBlock>
+                  )}
+                  {values.project_progress === "completed" && values.type_of_study === "thesis" && values.conference && (
+                    <DetailBlock label="Presentation">{values.conference}</DetailBlock>
+                  )}
+                </>
+              ) : (
+                <>
+                  <DetailBlock label="Publication date">{values.publication_date}</DetailBlock>
+                  <DetailBlock label="Presentation">{values.conference}</DetailBlock>
+                </>
+              )}
+              {values.deployment_link && (!publicReleaseEnabled || values.project_progress === "completed") && values.type_of_study === "capstone" && (
+                <DetailBlock label="Sample deployment URL"><span className="break-all font-mono text-xs text-[var(--color-text-muted)]">{values.deployment_link}</span></DetailBlock>
+              )}
             </dl>
           </section>
 
@@ -89,7 +123,13 @@ function SampleRecord({ template, values }: { template: DemoTemplate; values: Fo
   );
 }
 
-export function DemoPreviewClient({ template }: { template: DemoTemplate }) {
+export function DemoPreviewClient({
+  template,
+  publicReleaseEnabled = false,
+}: {
+  template: DemoTemplate;
+  publicReleaseEnabled?: boolean;
+}) {
   const router = useRouter();
   const subscribe = useCallback((onStoreChange: () => void) => {
     window.addEventListener(DEMO_SESSION_CHANGE_EVENT, onStoreChange);
@@ -101,8 +141,8 @@ export function DemoPreviewClient({ template }: { template: DemoTemplate }) {
   );
   const rawSession = useSyncExternalStore(subscribe, getSnapshot, () => null);
   const values = useMemo(
-    () => parseDemoSession(template, rawSession) ?? getDemoFixture(template),
-    [template, rawSession],
+    () => parseDemoSession(template, rawSession, publicReleaseEnabled) ?? getDemoFixture(template),
+    [template, rawSession, publicReleaseEnabled],
   );
 
   const leaveDemo = () => {
@@ -126,7 +166,7 @@ export function DemoPreviewClient({ template }: { template: DemoTemplate }) {
             <Button type="button" onClick={restart}><RotateCcw className="mr-2 size-4" /> Restart demo</Button>
           </div>
         </div>
-        <SampleRecord template={template} values={values} />
+        <SampleRecord template={template} values={values} publicReleaseEnabled={publicReleaseEnabled} />
       </div>
     </main>
   );

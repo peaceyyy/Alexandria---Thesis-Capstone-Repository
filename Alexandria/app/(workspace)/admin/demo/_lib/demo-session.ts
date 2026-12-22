@@ -1,4 +1,4 @@
-import { formSchema, type FormValues } from "@/lib/upload/schema";
+import { createThesisFormSchema, type FormValues } from "@/lib/upload/schema";
 
 import type { DemoTemplate } from "./fixtures";
 
@@ -16,14 +16,18 @@ export function writeDemoSession(template: DemoTemplate, values: FormValues) {
   window.dispatchEvent(new Event(DEMO_SESSION_CHANGE_EVENT));
 }
 
-export function parseDemoSession(template: DemoTemplate, rawSession: string | null) {
+export function parseDemoSession(
+  template: DemoTemplate,
+  rawSession: string | null,
+  publicReleaseEnabled = false,
+) {
   if (!rawSession) return null;
 
   try {
     const session = JSON.parse(rawSession) as DemoSession;
     if (session.template !== template) return null;
 
-    const result = formSchema.safeParse(session.values);
+    const result = createThesisFormSchema(publicReleaseEnabled).safeParse(session.values);
     return result.success ? result.data : null;
   } catch {
     return null;

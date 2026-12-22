@@ -11,6 +11,8 @@ const DEMO_FIXTURES: Record<DemoTemplate, FormValues> = {
     type_of_study: "thesis",
     project_progress: "completed",
     proposal_approved_on: "2025-01-10",
+    completed_on: "2025-05-20",
+    conference_presented_on: "2025-06-13",
     research_areas: ["web_development", "algorithms"],
     authors: [
       {
@@ -46,6 +48,8 @@ const DEMO_FIXTURES: Record<DemoTemplate, FormValues> = {
     type_of_study: "capstone",
     project_progress: "completed",
     proposal_approved_on: "2025-01-10",
+    completed_on: "2025-05-20",
+    conference_presented_on: "",
     research_areas: ["web_development"],
     authors: [
       {

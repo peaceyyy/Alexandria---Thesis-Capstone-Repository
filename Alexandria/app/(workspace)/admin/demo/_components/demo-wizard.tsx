@@ -1,13 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { FormProvider, useForm } from "react-hook-form";
 import { useRouter } from "next/navigation";
 import { ChevronLeft, ChevronRight, Eye } from "lucide-react";
 import { zodResolver } from "@hookform/resolvers/zod";
 
 import { Button } from "@/components/ui/button";
-import { formSchema, type FormValues, STEPS } from "@/lib/upload/schema";
+import { createThesisFormSchema, getFieldStepMap, type FormValues, STEPS } from "@/lib/upload/schema";
 import { Stepper } from "@/app/upload/_components/stepper";
 import { useStepCompletion } from "@/app/upload/_components/use-step-completion";
 import { UploadHeader } from "@/app/upload/_components/upload-header";
@@ -23,21 +23,30 @@ import { DemoBanner } from "./demo-banner";
 import { DemoReview } from "./demo-review";
 import { SimulatedPdfCard } from "./simulated-pdf-card";
 
-type DemoWizardProps = { template: DemoTemplate };
+type DemoWizardProps = { template: DemoTemplate; publicReleaseEnabled?: boolean };
 type DemoStep = (typeof STEPS)[number]["id"];
 
-export function DemoWizard({ template }: DemoWizardProps) {
+export function DemoWizard({ template, publicReleaseEnabled = false }: DemoWizardProps) {
   const router = useRouter();
   const [currentStep, setCurrentStep] = useState<DemoStep>(1);
   const [errorSteps, setErrorSteps] = useState<number[]>([]);
+  const schema = useMemo(
+    () => createThesisFormSchema(publicReleaseEnabled),
+    [publicReleaseEnabled],
+  );
+  const fieldStepMap = useMemo(
+    () => getFieldStepMap(publicReleaseEnabled),
+    [publicReleaseEnabled],
+  );
   const methods = useForm<FormValues>({
-    resolver: zodResolver(formSchema),
+    resolver: zodResolver(schema),
     defaultValues: getDemoFixture(template),
     mode: "onTouched",
   });
   const { trigger, getValues } = methods;
   const { completedSteps, validateStep } = useStepCompletion({
     methods,
+    fieldStepMap,
     initialCompletedSteps: STEPS.slice(0, -1).map(({ id }) => id),
   });
 
@@ -65,7 +74,14 @@ export function DemoWizard({ template }: DemoWizardProps) {
   const viewSampleRecord = async () => {
     const isValid = await trigger();
     if (!isValid) {
-      setErrorSteps(STEPS.map(({ id }) => id).filter((step) => step < 6));
+      const nextErrorSteps = Array.from(
+        new Set(
+          Object.keys(methods.formState.errors)
+            .map((field) => fieldStepMap[field])
+            .filter((step): step is number => step !== undefined),
+        ),
+      );
+      setErrorSteps(nextErrorSteps.length > 0 ? nextErrorSteps : STEPS.map(({ id }) => id).filter((step) => step < 6));
       return;
     }
     writeDemoSession(template, getValues());
@@ -73,14 +89,18 @@ export function DemoWizard({ template }: DemoWizardProps) {
   };
 
   const content = {
-    1: <StepStudyBasics />,
-    2: <StepPublication />,
+    1: <StepStudyBasics publicReleaseEnabled={publicReleaseEnabled} />,
+    2: <StepPublication publicReleaseEnabled={publicReleaseEnabled} />,
     3: <StepPeople />,
     4: <StepContent />,
     5: <StepInsights />,
-    6: <SimulatedPdfCard template={template} />,
-    7: <DemoReview template={template} onGoToStep={goToStep} />,
+    6: <SimulatedPdfCard template={template} publicReleaseEnabled={publicReleaseEnabled} />,
+    7: <DemoReview template={template} publicReleaseEnabled={publicReleaseEnabled} onGoToStep={goToStep} />,
   } as const;
+
+  const steps = publicReleaseEnabled
+    ? STEPS.map((step) => (step.id === 2 ? { ...step, label: "Presentation & Publication" } : step))
+    : STEPS;
 
   return (
     <FormProvider {...methods}>
@@ -90,7 +110,7 @@ export function DemoWizard({ template }: DemoWizardProps) {
         <div className="shrink-0 border-b border-[var(--color-separator)] px-4">
           <div className="mx-auto max-w-5xl">
             <Stepper
-              steps={STEPS}
+              steps={steps}
               currentStep={currentStep}
               completedSteps={completedSteps}
               errorSteps={errorSteps}
