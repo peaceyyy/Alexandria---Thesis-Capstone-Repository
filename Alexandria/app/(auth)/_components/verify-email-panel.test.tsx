@@ -38,17 +38,63 @@ describe("VerifyEmailPanel", () => {
       />,
     );
 
-    expect(screen.getByText("student@usc.edu.ph")).toBeInTheDocument();
+    const emailDisplay = screen.getByTitle("student@usc.edu.ph");
+    expect(emailDisplay).toBeInTheDocument();
+    expect(emailDisplay).toHaveTextContent("student@usc.edu.ph");
+    expect(emailDisplay).not.toHaveClass("break-all");
+    expect(screen.getByText("student")).toHaveClass("[overflow-wrap:anywhere]");
+    expect(screen.getByText("@usc.edu.ph")).toHaveClass("whitespace-nowrap");
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+    const feedbackSlot = document.querySelector(".min-h-10");
+    expect(feedbackSlot).toBeInTheDocument();
+    expect(feedbackSlot).toBeEmptyDOMElement();
 
     await user.click(
       screen.getByRole("button", { name: /resend verification email/i }),
     );
 
     expect(resendVerification).toHaveBeenCalledWith("student@usc.edu.ph");
-    expect(screen.getByRole("status")).toHaveTextContent(/fresh verification link/i);
+    const status = screen.getByRole("status");
+    expect(status).toHaveTextContent(/fresh verification link/i);
+    expect(feedbackSlot).toContainElement(status);
+    expect(feedbackSlot).not.toHaveAttribute("aria-live");
     expect(
       screen.getByRole("button", { name: /resend available in \d+s/i }),
     ).toBeDisabled();
+  });
+
+  it("renders error feedback as an alert inside the reserved feedback slot", async () => {
+    const user = userEvent.setup();
+    const resendVerification = vi.fn().mockResolvedValue({
+      data: null,
+      error: {
+        code: "RATE_LIMITED",
+        message: "Please wait a minute before requesting another verification email.",
+      },
+    });
+
+    render(
+      <VerifyEmailPanel
+        mode="pending"
+        initialEmail="24103175+test6@usc.edu.ph"
+        gateway={makeGateway({ resendVerification })}
+      />,
+    );
+
+    const feedbackSlot = document.querySelector(".min-h-10");
+    expect(feedbackSlot).toBeInTheDocument();
+    expect(feedbackSlot).toBeEmptyDOMElement();
+    expect(feedbackSlot).not.toHaveAttribute("aria-live");
+
+    await user.click(
+      screen.getByRole("button", { name: /resend verification email/i }),
+    );
+
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveTextContent(/please wait a minute/i);
+    expect(feedbackSlot).toContainElement(alert);
   });
 
   it("accepts a USC email in error mode before requesting a new link", async () => {

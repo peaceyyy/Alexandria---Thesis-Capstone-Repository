@@ -64,6 +64,10 @@ export function VerifyEmailPanel({
     useResendVerification(gateway, emailInput || normalizedInitial);
 
   const hasFixedEmail = mode === "pending" && Boolean(normalizedInitial);
+  const atIndex = normalizedInitial.lastIndexOf("@");
+  const emailLocalPart =
+    atIndex >= 0 ? normalizedInitial.slice(0, atIndex) : normalizedInitial;
+  const emailDomainPart = atIndex >= 0 ? normalizedInitial.slice(atIndex) : "";
   const errorDetails =
     ERROR_COPY[reason] ?? {
       title: "Verification link could not be used",
@@ -108,19 +112,26 @@ export function VerifyEmailPanel({
             <p className="mt-1.5 text-sm leading-relaxed text-[var(--color-text-muted)]">
               {errorDetails.description}
             </p>
+          ) : hasFixedEmail ? (
+            <div className="mt-1.5 space-y-2 text-sm leading-relaxed text-[var(--color-text-muted)]">
+              <p>We sent a verification link to</p>
+              <p
+                title={normalizedInitial}
+                className="inline-block max-w-full rounded-md border border-[var(--color-separator)] bg-[var(--color-bg)] px-2.5 py-1 text-[13px] font-semibold leading-snug text-[var(--color-text)]"
+              >
+                <span className="[overflow-wrap:anywhere]">{emailLocalPart}</span>
+                {emailDomainPart ? (
+                  <>
+                    <wbr />
+                    <span className="whitespace-nowrap">{emailDomainPart}</span>
+                  </>
+                ) : null}
+              </p>
+              <p>Open the link to activate your account.</p>
+            </div>
           ) : (
             <p className="mt-1.5 text-sm leading-relaxed text-[var(--color-text-muted)]">
-              {hasFixedEmail ? (
-                <>
-                  We sent a verification link to{" "}
-                  <span className="font-semibold break-all text-[var(--color-text)]">
-                    {normalizedInitial}
-                  </span>
-                  . Open the link to activate your account.
-                </>
-              ) : (
-                "Open the confirmation link sent to your @usc.edu.ph email to activate your account."
-              )}
+              Open the confirmation link sent to your @usc.edu.ph email to activate your account.
             </p>
           )}
         </div>
@@ -133,7 +144,11 @@ export function VerifyEmailPanel({
         </ul>
       ) : null}
 
-      <form onSubmit={handleSubmit} noValidate className="mt-5 flex flex-col gap-4">
+      <form
+        onSubmit={handleSubmit}
+        noValidate
+        className={`${hasFixedEmail ? "mt-2" : "mt-5"} flex flex-col gap-2`}
+      >
         {!hasFixedEmail ? (
           <AuthField
             id="verify-resend-email"
@@ -155,18 +170,20 @@ export function VerifyEmailPanel({
           />
         ) : null}
 
-        {feedback ? (
-          <p
-            role={feedback.tone === "error" ? "alert" : "status"}
-            className={`text-sm leading-relaxed ${
-              feedback.tone === "error"
-                ? "text-[var(--color-danger-text)]"
-                : "text-[var(--color-success)]"
-            }`}
-          >
-            {feedback.message}
-          </p>
-        ) : null}
+        <div className="flex min-h-10 items-center">
+          {feedback ? (
+            <p
+              role={feedback.tone === "error" ? "alert" : "status"}
+              className={`text-sm leading-snug ${
+                feedback.tone === "error"
+                  ? "text-[var(--color-danger-text)]"
+                  : "text-[var(--color-success)]"
+              }`}
+            >
+              {feedback.message}
+            </p>
+          ) : null}
+        </div>
 
         <button
           type="submit"
