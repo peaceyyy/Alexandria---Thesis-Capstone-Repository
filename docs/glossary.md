@@ -78,7 +78,7 @@ Research areas are curated, reusable discovery categories. A study may have seve
 
 | Stored ID | Display label |
 | --- | --- |
-| `ai_engineering` | AI Engineering |
+| `ai_engineering` | Applied AI |
 | `machine_learning` | Machine Learning |
 | `web_development` | Web Development |
 | `mobile_development` | Mobile Development |

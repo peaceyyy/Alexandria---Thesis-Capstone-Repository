@@ -27,12 +27,14 @@ for the review workflow.
 
 ### Work in progress
 
-A Work in progress record represents a Thesis 1- or Capstone 1-passed project.
-Its proposal and methodology document may be available; results, analysis, and
-conclusion are still in progress.
+A Work in progress record represents a Thesis 1- or Capstone 1-passed project
+whose Thesis 2 or Capstone 2 requirements are still underway. Its manuscript
+may already be finished while the final defense or other course requirements
+remain pending.
 
 - `proposal_approved_on` is required.
 - A WIP PDF is allowed and expected when a document is available.
+- On staging, a proposal, current draft or full manuscript is appropriate for Work in progress. Prefer the conference-format paper if it has already been submitted to a conference.
 - Final defense date, conference presentation date, publication link,
   publication date, conference, and deployment link are not required and are
   cleared on save under the `study-public-release` model.
@@ -46,6 +48,7 @@ defense (Thesis 2 or Capstone 2). Academic completion is separate from public
 release:
 
 - Final PDF is required.
+- On staging, prefer the formatted conference submission for a completed thesis, including while conference acceptance or presentation is pending. For a completed capstone, the final capstone paper or report is appropriate, preferably in a conference format when available. This is document guidance for contributors and reviewers.
 - `proposal_approved_on` and `completed_on` (Final Defense Date) are required.
 - `conference`, `conference_presented_on`, `publication_date`,
   `publication_link`, and `deployment_link` are optional when saving a
