@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom/vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { DatePicker } from "@/app/upload/_components/date-picker";
@@ -52,5 +52,47 @@ describe("DatePicker", () => {
 
     await user.click(screen.getByRole("button", { name: /clear date/i }));
     expect(onChange).toHaveBeenCalledWith("");
+  });
+
+  it("merges calendar layout classes with theme color overrides", async () => {
+    const user = userEvent.setup();
+
+    render(
+      <DatePicker
+        label="publication date"
+        value="2026-05-07"
+        max="2026-07-15"
+        onChange={vi.fn()}
+      />,
+    );
+
+    await user.click(
+      screen.getByRole("button", { name: /select publication date/i }),
+    );
+
+    const dialog = screen.getByRole("dialog", { name: "Publication date" });
+
+    const weekdayHeaders = within(dialog).getAllByRole("columnheader", { hidden: true });
+    expect(weekdayHeaders).toHaveLength(7);
+    for (const header of weekdayHeaders) {
+      expect(header).toHaveClass("flex-1", "text-center", "text-[var(--color-text-muted)]");
+    }
+
+    const nav = dialog.querySelector(".rdp-nav");
+    expect(nav).toHaveClass("pointer-events-none");
+
+    const prevButton = within(dialog).getByRole("button", { name: /go to the previous month/i });
+    const nextButton = within(dialog).getByRole("button", { name: /go to the next month/i });
+    expect(prevButton).toHaveClass("pointer-events-auto", "size-(--cell-size)", "text-[var(--color-text-muted)]");
+    expect(nextButton).toHaveClass("pointer-events-auto", "size-(--cell-size)", "text-[var(--color-text-muted)]");
+
+    const dayButton = within(dialog).getByRole("button", { name: /may 7th, 2026/i });
+    expect(dayButton).toHaveClass("rdp-day_button", "text-[var(--color-text)]");
+
+    const captionLabels = dialog.querySelectorAll(".rdp-caption_label");
+    expect(captionLabels).toHaveLength(2);
+    for (const label of captionLabels) {
+      expect(label).toHaveClass("flex", "items-center", "text-[var(--color-text)]");
+    }
   });
 });
