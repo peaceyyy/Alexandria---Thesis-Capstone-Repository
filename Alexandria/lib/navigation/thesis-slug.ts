@@ -1,4 +1,4 @@
-const MAX_SLUG_LENGTH = 80;
+const MAX_SLUG_LENGTH = 200;
 
 /**
  * Turns a study title into a short, URL-safe ASCII slug.
