@@ -2,8 +2,8 @@ import { headers } from "next/headers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createAdminClient } from "../supabase/admin";
 import { getCurrentUser } from "./auth-service";
-import { querySchoolTheses } from "./school-thesis-browse";
-import { getTheses } from "./thesis-service";
+import { querySchoolBrowseYears, querySchoolTheses } from "./school-thesis-browse";
+import { getFilterOptions, getTheses } from "./thesis-service";
 
 vi.mock("server-only", () => ({}));
 vi.mock("next/headers", () => ({ headers: vi.fn() }));
@@ -12,6 +12,7 @@ vi.mock("./auth-service", () => ({ getCurrentUser: vi.fn() }));
 vi.mock("./school-thesis-browse", async (importOriginal) => ({
   ...await importOriginal<typeof import("./school-thesis-browse")>(),
   querySchoolTheses: vi.fn(),
+  querySchoolBrowseYears: vi.fn(),
 }));
 
 describe("DCISM thesis browse", () => {
@@ -25,6 +26,7 @@ describe("DCISM thesis browse", () => {
     }));
     vi.mocked(getCurrentUser).mockResolvedValue({ data: null, error: null });
     vi.mocked(querySchoolTheses).mockResolvedValue({ rows: [], count: 0 });
+    vi.mocked(querySchoolBrowseYears).mockResolvedValue([2026, 2025]);
   });
 
   afterEach(() => vi.unstubAllEnvs());
@@ -58,7 +60,7 @@ describe("DCISM thesis browse", () => {
     });
 
     expect(querySchoolTheses).toHaveBeenCalledExactlyOnceWith(
-      expect.any(Object), ["completed"], 1, 1,
+      expect.any(Object), ["completed"], 1, 1, "public_only",
     );
     expect(createAdminClient).not.toHaveBeenCalled();
   });
@@ -80,7 +82,7 @@ describe("DCISM thesis browse", () => {
     await getTheses();
 
     expect(querySchoolTheses).toHaveBeenCalledExactlyOnceWith(
-      expect.any(Object), ["completed", "in_progress"], 0, 20,
+      expect.any(Object), ["completed", "in_progress"], 0, 20, "university",
     );
   });
 
@@ -93,7 +95,7 @@ describe("DCISM thesis browse", () => {
     await getTheses();
 
     expect(querySchoolTheses).toHaveBeenCalledExactlyOnceWith(
-      expect.any(Object), ["completed"], 0, 20,
+      expect.any(Object), ["completed"], 0, 20, "public_only",
     );
   });
 
@@ -104,6 +106,50 @@ describe("DCISM thesis browse", () => {
       data: null,
       error: { code: "DATABASE_ERROR", message: "Research results could not be loaded." },
     });
+    expect(createAdminClient).not.toHaveBeenCalled();
+  });
+
+  it("returns CONFIGURATION_REQUIRED if an unreleased completed study is returned to a guest on staging", async () => {
+    vi.stubEnv("APP_ENV", "staging");
+    vi.stubEnv("DCISM_POSTGRES_SCHEMA", "alexandria_scratch");
+    vi.mocked(querySchoolTheses).mockResolvedValue({
+      rows: [{
+        id: 99,
+        title: "Unreleased Completed Study",
+        year: 2026,
+        abstract: "Abstract text",
+        research_area: "web_development",
+        department: "CS",
+        study_type: "thesis",
+        review_status: "accepted",
+        project_progress: "completed",
+        public_released_at: null,
+        public_released_by: null,
+      }],
+      count: 1,
+    });
+
+    await expect(getTheses()).resolves.toEqual({
+      data: null,
+      error: { code: "CONFIGURATION_REQUIRED", message: "Research visibility could not be confirmed." },
+    });
+  });
+
+  it("queries school browse years in both staging and production modes", async () => {
+    vi.stubEnv("APP_ENV", "staging");
+    vi.stubEnv("DCISM_POSTGRES_SCHEMA", "alexandria_scratch");
+    const stagingYears = await getFilterOptions();
+    expect(stagingYears.error).toBeNull();
+    expect(stagingYears.data?.years).toEqual([2026, 2025]);
+    expect(querySchoolBrowseYears).toHaveBeenCalledWith(["completed"], "public_only");
+
+    vi.mocked(querySchoolBrowseYears).mockClear();
+    vi.stubEnv("APP_ENV", "production");
+    vi.stubEnv("DCISM_POSTGRES_SCHEMA", "alexandria_prod_db");
+    const prodYears = await getFilterOptions();
+    expect(prodYears.error).toBeNull();
+    expect(prodYears.data?.years).toEqual([2026, 2025]);
+    expect(querySchoolBrowseYears).toHaveBeenCalledWith(["completed"], "public_only");
     expect(createAdminClient).not.toHaveBeenCalled();
   });
 });

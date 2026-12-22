@@ -6,7 +6,8 @@ import type { ProjectProgress } from "../domain/progress-policy";
 import { getThesisAccess } from "../auth/thesis-access";
 import { err, makeError, ok } from "./result";
 import { getCurrentUser } from "./auth-service";
-import { isSchoolThesisBrowseEnabled, querySchoolTheses } from "./school-thesis-browse";
+import { isSchoolThesisBrowseEnabled, querySchoolTheses, querySchoolBrowseYears, type SchoolBrowseVisibilityScope } from "./school-thesis-browse";
+import { isSchoolPublicReleaseEnabled } from "./school-postgres-config";
 import type {
   FilterOptions,
   ServiceResult,
@@ -50,6 +51,12 @@ function getBrowseProgress(viewer: CurrentUser | null): ProjectProgress[] {
   );
 }
 
+function getBrowseScope(viewer: CurrentUser | null): SchoolBrowseVisibilityScope {
+  return viewer?.id && ["member", "moderator", "admin"].includes(viewer.role)
+    ? "university"
+    : "public_only";
+}
+
 function escapeSearchPattern(value: string) {
   // Literal substring search: user punctuation must not become a regex operator.
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -88,7 +95,7 @@ function createBrowseQuery(
   return query.order("year", { ascending: false }).order("id", { ascending: false });
 }
 
-function mapToThesisCard(row: ThesisCardQueryRow): ThesisCard {
+function mapToThesisCard(row: ThesisCardQueryRow, publicReleaseEnabled = false): ThesisCard {
   return {
     id: row.id,
     title: row.title,
@@ -98,6 +105,7 @@ function mapToThesisCard(row: ThesisCardQueryRow): ThesisCard {
     department: row.department,
     study_type: row.study_type,
     project_progress: row.project_progress,
+    ...(publicReleaseEnabled ? { publicReleased: getThesisAccess(row, null, true).isPublicRecord } : {}),
     authors: (row.thesis_authors ?? []).map(mapAuthor),
     tags: (row.thesis_tags ?? []).map((t: { tag: string }) => t.tag),
   };
@@ -150,9 +158,11 @@ export async function getTheses(
 
     let rows: ThesisCardQueryRow[];
     let count: number;
+    let publicReleaseEnabled = false;
     if (await isSchoolThesisBrowseEnabled()) {
+      publicReleaseEnabled = isSchoolPublicReleaseEnabled();
       try {
-        ({ rows, count } = await querySchoolTheses(filters, progress, offset, limit));
+        ({ rows, count } = await querySchoolTheses(filters, progress, offset, limit, getBrowseScope(viewer)));
       } catch (error) {
         const code = error instanceof Error && "code" in error && typeof error.code === "string"
           && /^[A-Z0-9_]{1,32}$/.test(error.code) ? error.code : undefined;
@@ -177,11 +187,11 @@ export async function getTheses(
       rows = (result.data ?? []) as unknown as ThesisCardQueryRow[];
       count = result.count;
     }
-    if (rows.some((row) => !getThesisAccess(row, viewer).canBrowse)) {
+    if (rows.some((row) => !getThesisAccess(row, viewer, publicReleaseEnabled).canBrowse)) {
       // Never silently remove rows and return a count from a different dataset.
       return err(makeError("CONFIGURATION_REQUIRED", "Research visibility could not be confirmed."));
     }
-    return ok(rows.map(mapToThesisCard), { total_count: count, page, limit });
+    return ok(rows.map((row) => mapToThesisCard(row, publicReleaseEnabled)), { total_count: count, page, limit });
   } catch (e: unknown) {
     const message = e instanceof Error ? e.message : "Failed to load theses.";
     return err(makeError("SUPABASE_ERROR", message));
@@ -389,6 +399,14 @@ export async function getFilterOptions(): Promise<ServiceResult<FilterOptions>> 
   try {
     const viewerResult = await getCurrentUser();
     const viewer = viewerResult.error ? null : viewerResult.data;
+    if (await isSchoolThesisBrowseEnabled()) {
+      try {
+        const years = await querySchoolBrowseYears(getBrowseProgress(viewer), getBrowseScope(viewer));
+        return ok({ research_areas: [...RESEARCH_AREA_IDS], departments: [...DEPARTMENTS], years });
+      } catch {
+        return err(makeError("DATABASE_ERROR", "Filter options could not be loaded."));
+      }
+    }
     const supabase = createAdminClient();
     const years = new Set<number>();
     let offset = 0;

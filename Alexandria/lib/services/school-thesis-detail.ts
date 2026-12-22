@@ -4,7 +4,7 @@ import { getThesisAccess } from "../auth/thesis-access";
 import type { ProjectProgress } from "../domain/progress-policy";
 import { getCurrentUser } from "./auth-service";
 import { err, makeError, ok } from "./result";
-import { getSchoolTableIdentifier } from "./school-postgres-config";
+import { getSchoolTableIdentifier, isSchoolPublicReleaseEnabled } from "./school-postgres-config";
 import { getSchoolPool } from "./school-thesis-browse";
 import type {
   ReviewStatus,
@@ -25,6 +25,10 @@ type SchoolDetailRow = {
   review_status: ReviewStatus;
   project_progress: ProjectProgress | null;
   proposal_approved_on: string | null;
+  completed_on?: string | null;
+  conference_presented_on?: string | null;
+  public_released_at?: string | null;
+  public_released_by?: string | null;
   publication_date: string | null;
   publication_link: string | null;
   deployment_link: string | null;
@@ -43,6 +47,8 @@ export type SchoolThesisFileTarget = {
     title: string;
     review_status: string;
     project_progress: string | null;
+    public_released_at?: string | null;
+    public_released_by?: string | null;
     submitted_by_user_id: string | null;
   };
   file: {
@@ -74,6 +80,7 @@ export async function getSchoolThesisById(
     const viewerResult = await getCurrentUser();
     const viewer = viewerResult.error ? null : viewerResult.data;
     const sql = getSchoolPool();
+    const publicReleaseEnabled = isSchoolPublicReleaseEnabled();
 
     const [result] = await sql<{ detail: SchoolDetailRow | null }[]>`
       SELECT (
@@ -89,6 +96,12 @@ export async function getSchoolThesisById(
             t.study_type,
             t.review_status,
             t.project_progress,
+            ${publicReleaseEnabled ? sql`
+              t.completed_on::text AS completed_on,
+              t.conference_presented_on::text AS conference_presented_on,
+              t.public_released_at::text AS public_released_at,
+              t.public_released_by,
+            ` : sql``}
             t.proposal_approved_on::text AS proposal_approved_on,
             t.publication_date::text AS publication_date,
             t.publication_link,
@@ -141,7 +154,7 @@ export async function getSchoolThesisById(
       throw new Error("The DCISM detail result exceeds the supported numeric range.");
     }
 
-    const access = getThesisAccess(row, viewer);
+    const access = getThesisAccess(row, viewer, publicReleaseEnabled);
     if (!access.canReadDetail) {
       return err(makeError("NOT_FOUND", "Thesis not found."));
     }
@@ -155,8 +168,13 @@ export async function getSchoolThesisById(
       abstract_preview: row.abstract?.substring(0, 400) ?? "",
       department: row.department,
       study_type: row.study_type,
-      project_progress: (row.project_progress ?? "in_progress") as ProjectProgress,
+      project_progress: row.project_progress,
       proposal_approved_on: row.proposal_approved_on ?? null,
+      ...(publicReleaseEnabled ? {
+        completed_on: row.completed_on ?? null,
+        conference_presented_on: row.conference_presented_on ?? null,
+        publicReleased: access.isPublicRecord,
+      } : {}),
       research_area: row.research_area ?? null,
       publication_date: row.publication_date ?? null,
       publication_link: row.publication_link ?? null,
@@ -201,11 +219,14 @@ export async function getSchoolThesisFileTarget(
 
   try {
     const sql = getSchoolPool();
+    const publicReleaseEnabled = isSchoolPublicReleaseEnabled();
     const [row] = await sql<{
       id: number | string;
       title: string;
       review_status: string;
       project_progress: string | null;
+      public_released_at?: string | null;
+      public_released_by?: string | null;
       submitted_by_user_id: string | null;
       storage_key: string | null;
       content_type: string | null;
@@ -216,6 +237,7 @@ export async function getSchoolThesisFileTarget(
         t.title,
         t.review_status,
         t.project_progress,
+        ${publicReleaseEnabled ? sql`t.public_released_at::text AS public_released_at, t.public_released_by,` : sql``}
         t.submitted_by_user_id,
         tf.storage_key,
         tf.content_type,
@@ -256,6 +278,10 @@ export async function getSchoolThesisFileTarget(
         title: row.title,
         review_status: row.review_status,
         project_progress: row.project_progress,
+        ...(publicReleaseEnabled ? {
+          public_released_at: row.public_released_at ?? null,
+          public_released_by: row.public_released_by ?? null,
+        } : {}),
         submitted_by_user_id: row.submitted_by_user_id,
       },
       file,

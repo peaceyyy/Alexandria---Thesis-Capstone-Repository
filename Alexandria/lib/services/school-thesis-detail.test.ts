@@ -37,6 +37,10 @@ function makeSchoolRow(overrides: Record<string, unknown> = {}) {
     publication_link: "https://example.invalid/alexandria-qa/completed",
     deployment_link: null,
     conference: "Synthetic QA venue",
+    completed_on: "2024-05-15",
+    conference_presented_on: "2024-06-15",
+    public_released_at: "2024-06-16T00:00:00Z",
+    public_released_by: "reviewer-1",
     recommendations: null,
     lessons_learned: null,
     submitted_by_user_id: "owner-1",
@@ -61,12 +65,14 @@ describe("getSchoolThesisById", () => {
     if (typeof firstArg === "string") {
       return { identifier: firstArg };
     }
+    if (Array.isArray(firstArg) && !/^\s*SELECT\b/i.test(firstArg[0])) return { fragment: firstArg };
     return queryHandler();
   });
 
   beforeEach(() => {
     vi.clearAllMocks();
     vi.stubEnv("DCISM_POSTGRES_SCHEMA", "alexandria_scratch");
+    vi.stubEnv("APP_ENV", "staging");
     queryHandler = async () => [];
     vi.mocked(getSchoolPool).mockReturnValue(sqlMock as never);
     vi.mocked(getCurrentUser).mockResolvedValue({ data: null, error: null });
@@ -76,7 +82,7 @@ describe("getSchoolThesisById", () => {
     vi.unstubAllEnvs();
   });
 
-  it("allows guests to read accepted completed detail and school file URLs without leaking storage keys", async () => {
+  it("allows guests to read released completed detail and school file URLs without leaking storage keys", async () => {
     queryHandler = async () => [{ detail: makeSchoolRow() }];
 
     const result = await getSchoolThesisById(1);
@@ -98,6 +104,13 @@ describe("getSchoolThesisById", () => {
       teaser_thumbnail: null,
     });
     expect(JSON.stringify(result.data)).not.toContain("storage_key");
+  });
+
+  it("limits unreleased completed detail and PDFs to active members", async () => {
+    queryHandler = async () => [{ detail: makeSchoolRow({ public_released_at: null, public_released_by: null }) }];
+    expect((await getSchoolThesisById(1)).error?.code).toBe("NOT_FOUND");
+    vi.mocked(getCurrentUser).mockResolvedValue({ data: makeUser(), error: null });
+    expect((await getSchoolThesisById(1)).data).toMatchObject({ publicReleased: false, file_access: { download_requires_auth: true } });
   });
 
   it("denies guests access to accepted WIP records", async () => {

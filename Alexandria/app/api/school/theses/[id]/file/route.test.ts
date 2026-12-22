@@ -53,13 +53,33 @@ function pdfStream(text: string) {
 describe("GET /api/school/theses/:id/file", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.stubEnv("APP_ENV", "production");
+    vi.stubEnv("DCISM_POSTGRES_SCHEMA", "alexandria_prod_db");
     vi.mocked(isSchoolThesisBrowseEnabled).mockResolvedValue(true);
     vi.mocked(getCurrentUser).mockResolvedValue({ data: null, error: null });
     vi.mocked(openVerifiedSchoolPdf).mockResolvedValue(pdfStream("%PDF-1.4\nhello"));
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     vi.restoreAllMocks();
+  });
+
+  it("enforces an explicit release for completed studies on staging before opening a PDF", async () => {
+    vi.stubEnv("APP_ENV", "staging");
+    vi.stubEnv("DCISM_POSTGRES_SCHEMA", "alexandria_scratch");
+    const thesis = { id: 1, title: "Completed", review_status: "accepted", project_progress: "completed", submitted_by_user_id: "owner-1", public_released_at: null, public_released_by: null };
+    const file = { storage_key: "11111111-2222-4333-8444-555555555555.pdf", content_type: "application/pdf", byte_size: 14 };
+    vi.mocked(getSchoolThesisFileTarget).mockResolvedValue({ data: { thesis, file }, error: null });
+    for (const query of ["", "?download=1"]) {
+      const response = await GET(new NextRequest(`https://alexandria-staging.dcism.org/api/school/theses/1/file${query}`), { params: Promise.resolve({ id: "1" }) });
+      expect(response.status).toBe(404);
+    }
+    expect(openVerifiedSchoolPdf).not.toHaveBeenCalled();
+    vi.mocked(getSchoolThesisFileTarget).mockResolvedValue({ data: { thesis: { ...thesis, public_released_at: "2025-12-01T00:00:00Z", public_released_by: "staff" }, file }, error: null });
+    const response = await GET(new NextRequest("https://alexandria-staging.dcism.org/api/school/theses/1/file"), { params: Promise.resolve({ id: "1" }) });
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
   });
 
   it("returns 404 before querying the database when the school gate is off", async () => {

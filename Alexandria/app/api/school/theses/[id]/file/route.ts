@@ -3,6 +3,7 @@ import { getThesisAccess } from "@/lib/auth/thesis-access";
 import { getCurrentUser } from "@/lib/services/auth-service";
 import { isSchoolThesisBrowseEnabled } from "@/lib/services/school-thesis-browse";
 import { getSchoolThesisFileTarget } from "@/lib/services/school-thesis-detail";
+import { isSchoolPublicReleaseEnabled } from "@/lib/services/school-postgres-config";
 import { openVerifiedSchoolPdf, SchoolPdfError } from "@/lib/services/school-thesis-files";
 import { safePdfName } from "@/lib/upload/pdf-filename";
 
@@ -50,7 +51,7 @@ export async function GET(
 
   const { thesis, file } = targetResult.data;
   const viewer = principalResult.error ? null : principalResult.data;
-  const access = getThesisAccess(thesis, viewer);
+  const access = getThesisAccess(thesis, viewer, isSchoolPublicReleaseEnabled());
   const wantsDownload = request.nextUrl.searchParams.get("download") === "1";
 
   if (!access.canPreviewPdf || (wantsDownload && !access.canDownloadPdf)) {

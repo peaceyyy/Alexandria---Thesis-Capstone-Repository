@@ -10,6 +10,7 @@ import {
   getSchoolPostgresApplicationName,
   getSchoolPostgresTarget,
   getSchoolTableIdentifier,
+  isSchoolPublicReleaseEnabled,
 } from "./school-postgres-config";
 import type { ThesisBrowseFilters, ThesisCardQueryRow } from "./types";
 
@@ -93,13 +94,19 @@ export function getSchoolPool() {
   return pool;
 }
 
+export type SchoolBrowseVisibilityScope = "public_only" | "university";
+
 export async function querySchoolTheses(
   filters: ThesisBrowseFilters,
   progress: ProjectProgress[],
   offset: number,
   limit: number,
+  visibilityScope: SchoolBrowseVisibilityScope = "public_only",
 ): Promise<{ rows: ThesisCardQueryRow[]; count: number }> {
+  if (progress.length === 0) return { rows: [], count: 0 };
   const sql = getSchoolPool();
+  const publicReleaseEnabled = isSchoolPublicReleaseEnabled();
+  const requireRelease = publicReleaseEnabled && visibilityScope === "public_only";
   const { searchPattern, researchAreaPattern, tags } = filters;
 
   // The page and its exact count share one visibility scope and one SQL snapshot.
@@ -110,6 +117,9 @@ export async function querySchoolTheses(
       FROM ${sql(getSchoolTableIdentifier("theses"))} AS t
       WHERE t.review_status = 'accepted'
         AND t.project_progress IN ${sql(progress)}
+        ${requireRelease
+          ? sql`AND t.public_released_at IS NOT NULL AND t.public_released_by IS NOT NULL`
+          : sql``}
         ${searchPattern ? sql`
           AND (
             t.title ~* ${searchPattern}
@@ -143,6 +153,7 @@ export async function querySchoolTheses(
     ), cards AS (
       SELECT t.id, t.title, t.year, t.abstract, t.department, t.research_area,
              t.study_type, t.review_status, t.project_progress,
+        ${publicReleaseEnabled ? sql`t.public_released_at::text AS public_released_at, t.public_released_by,` : sql``}
         (
           SELECT jsonb_agg(jsonb_build_object(
             'id', a.id, 'user_id', a.user_id, 'display_name', a.display_name,
@@ -174,4 +185,21 @@ export async function querySchoolTheses(
   }
 
   return { rows: result.items, count };
+}
+
+export async function querySchoolBrowseYears(
+  progress: ProjectProgress[],
+  visibilityScope: SchoolBrowseVisibilityScope = "public_only",
+): Promise<number[]> {
+  if (progress.length === 0) return [];
+  const sql = getSchoolPool();
+  const rows = await sql<{ year: number }[]>`
+    SELECT DISTINCT t.year FROM ${sql(getSchoolTableIdentifier("theses"))} AS t
+    WHERE t.review_status = 'accepted' AND t.project_progress IN ${sql(progress)}
+    ${isSchoolPublicReleaseEnabled() && visibilityScope === "public_only"
+      ? sql`AND t.public_released_at IS NOT NULL AND t.public_released_by IS NOT NULL`
+      : sql``}
+    ORDER BY t.year DESC
+  `;
+  return rows.map((row) => row.year);
 }

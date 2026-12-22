@@ -7,14 +7,66 @@ import {
   getSchoolPostgresApplicationName,
   getSchoolPostgresSchema,
   getSchoolTableIdentifier,
+  isSchoolPublicReleaseEnabled,
 } from "./school-postgres-config";
 import {
   getSchoolPostgresTarget,
   isSchoolThesisBrowseEnabled,
+  querySchoolBrowseYears,
+  querySchoolTheses,
 } from "./school-thesis-browse";
+
+const sqlCapture = vi.hoisted(() => ({
+  queries: [] as string[],
+  result: [{ total_count: "0", items: [] }] as unknown[],
+}));
+
+vi.mock("postgres", () => {
+  const IDENT = Symbol("ident");
+  function reconstruct(strings: TemplateStringsArray, values: unknown[]): string {
+    let out = strings[0] ?? "";
+    for (let i = 0; i < values.length; i += 1) {
+      const value = values[i];
+      if (value && typeof value === "object" && IDENT in value) {
+        out += String((value as Record<symbol, string>)[IDENT]);
+      } else {
+        out += JSON.stringify(value);
+      }
+      out += strings[i + 1] ?? "";
+    }
+    return out;
+  }
+  const fakeSql = (firstArg: unknown, ...values: unknown[]) => {
+    if (typeof firstArg === "string" || Array.isArray(firstArg) && !("raw" in firstArg)) {
+      return { [IDENT]: Array.isArray(firstArg) ? `(${firstArg.join(",")})` : firstArg };
+    }
+    const text = reconstruct(firstArg as TemplateStringsArray, values);
+    if (!/^\s*(SELECT|WITH)\b/i.test((firstArg as TemplateStringsArray)[0] ?? "")) {
+      return { [IDENT]: text };
+    }
+    sqlCapture.queries.push(text);
+    return Promise.resolve(sqlCapture.result);
+  };
+  return { default: vi.fn(() => fakeSql) };
+});
 
 vi.mock("server-only", () => ({}));
 vi.mock("next/headers", () => ({ headers: vi.fn() }));
+
+describe("staging public release schema gate", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("enables only the migrated scratch schema outside an explicitly production environment", () => {
+    vi.stubEnv("APP_ENV", "staging");
+    vi.stubEnv("DCISM_POSTGRES_SCHEMA", "alexandria_scratch");
+    expect(isSchoolPublicReleaseEnabled()).toBe(true);
+    vi.stubEnv("DCISM_POSTGRES_SCHEMA", "alexandria_prod_db");
+    expect(isSchoolPublicReleaseEnabled()).toBe(false);
+    vi.stubEnv("APP_ENV", "production");
+    vi.stubEnv("DCISM_POSTGRES_SCHEMA", "alexandria_scratch");
+    expect(isSchoolPublicReleaseEnabled()).toBe(false);
+  });
+});
 
 describe("isSchoolThesisBrowseEnabled", () => {
   beforeEach(() => {
@@ -327,5 +379,61 @@ describe("backend mode log formatting", () => {
     ).toBe(
       "[alexandria] Active thesis backend: Supabase (DCISM_POSTGRES_BROWSE_ENABLED=true, but requestHost=localhost:3000 is not allowed; schema=alexandria_scratch, allowedHosts=none, allowLocalhost=false, NODE_ENV=development) | Auth: Supabase",
     );
+  });
+});
+
+describe("querySchoolTheses and querySchoolBrowseYears visibility scopes", () => {
+  const emptyFilters = {
+    searchPattern: null,
+    researchAreaPattern: null,
+    tags: [],
+  };
+
+  beforeEach(() => {
+    sqlCapture.queries = [];
+    sqlCapture.result = [{ total_count: "0", items: [] }];
+    vi.stubEnv("DCISM_POSTGRES_BROWSE_DATABASE", "alexandria_test");
+    vi.stubEnv("DCISM_POSTGRES_BROWSE_USER", "browse_user");
+    vi.stubEnv("DCISM_POSTGRES_BROWSE_PASSWORD", "browse_pass");
+    vi.stubEnv("APP_ENV", "staging");
+    vi.stubEnv("DCISM_POSTGRES_SCHEMA", "alexandria_scratch");
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("filters guests to released rows on staging while allowing university members to see unreleased rows", async () => {
+    await querySchoolTheses(emptyFilters, ["completed"], 0, 20, "public_only");
+    expect(sqlCapture.queries[0]).toContain("t.public_released_at IS NOT NULL AND t.public_released_by IS NOT NULL");
+
+    sqlCapture.queries = [];
+    await querySchoolTheses(emptyFilters, ["completed"], 0, 20, "university");
+    expect(sqlCapture.queries[0]).not.toContain("t.public_released_at IS NOT NULL AND t.public_released_by IS NOT NULL");
+  });
+
+  it("omits public-release columns on production queries even for guests", async () => {
+    vi.stubEnv("APP_ENV", "production");
+    vi.stubEnv("DCISM_POSTGRES_SCHEMA", "alexandria_prod_db");
+
+    await querySchoolTheses(emptyFilters, ["completed"], 0, 20, "public_only");
+    expect(sqlCapture.queries[0]).toContain("alexandria_prod_db.theses");
+    expect(sqlCapture.queries[0]).not.toContain("public_released_at");
+    expect(sqlCapture.queries[0]).not.toContain("public_released_by");
+  });
+
+  it("applies the explicit visibility scope to browse years and short-circuits empty progress lists", async () => {
+    sqlCapture.result = [{ year: 2026 }];
+    expect(await querySchoolBrowseYears(["completed"], "public_only")).toEqual([2026]);
+    expect(sqlCapture.queries[0]).toContain("t.public_released_at IS NOT NULL AND t.public_released_by IS NOT NULL");
+
+    sqlCapture.queries = [];
+    expect(await querySchoolBrowseYears(["completed"], "university")).toEqual([2026]);
+    expect(sqlCapture.queries[0]).not.toContain("t.public_released_at IS NOT NULL AND t.public_released_by IS NOT NULL");
+
+    sqlCapture.queries = [];
+    expect(await querySchoolTheses(emptyFilters, [], 0, 20, "public_only")).toEqual({ rows: [], count: 0 });
+    expect(await querySchoolBrowseYears([], "public_only")).toEqual([]);
+    expect(sqlCapture.queries).toHaveLength(0);
   });
 });
