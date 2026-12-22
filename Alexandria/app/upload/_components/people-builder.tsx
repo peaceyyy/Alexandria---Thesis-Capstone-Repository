@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef, type KeyboardEvent } from "react";
 import { X, Plus, UserCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -16,13 +17,17 @@ const MAX_ADVISERS = 2;
 
 function PersonRow({
   person,
+  inputRef,
   onChangeName,
+  onKeyDown,
   onRemove,
   canRemove,
   error,
 }: {
   person: Person;
+  inputRef?: (el: HTMLInputElement | null) => void;
   onChangeName: (name: string) => void;
+  onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => void;
   onRemove: () => void;
   canRemove: boolean;
   error?: string;
@@ -40,10 +45,12 @@ function PersonRow({
         >
           <UserCircle size={13} className="flex-shrink-0 text-[var(--color-text-muted)] opacity-50" aria-hidden />
           <input
+            ref={inputRef}
             type="text"
             aria-label="Person's full name"
             value={person.display_name}
             onChange={(e) => onChangeName(e.target.value)}
+            onKeyDown={onKeyDown}
             placeholder="Full name (e.g. Juan A. Dela Cruz)"
             className="h-[40px] flex-1 bg-transparent text-sm text-[var(--color-text)] placeholder-[var(--color-placeholder)] outline-none"
           />
@@ -79,6 +86,27 @@ interface PeopleBuilderProps {
 export function PeopleBuilder({ value, onChange, errors = {} }: PeopleBuilderProps) {
   const authors = value.filter((p) => p.contribution_role === "author");
   const advisers = value.filter((p) => p.contribution_role === "adviser");
+  const inputRefs = useRef<Map<number, HTMLInputElement>>(new Map());
+  const pendingFocusIndex = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (pendingFocusIndex.current === null) return;
+    const target = inputRefs.current.get(pendingFocusIndex.current);
+    if (target) {
+      target.focus();
+      pendingFocusIndex.current = null;
+    }
+  }, [value.length]);
+
+  function setInputRef(index: number) {
+    return (el: HTMLInputElement | null) => {
+      if (el) {
+        inputRefs.current.set(index, el);
+      } else {
+        inputRefs.current.delete(index);
+      }
+    };
+  }
 
   /** Get the index in the global `value` array for the n-th person of a given role. */
   function globalIndex(role: Person["contribution_role"], roleIndex: number): number {
@@ -112,8 +140,12 @@ export function PeopleBuilder({ value, onChange, errors = {} }: PeopleBuilderPro
     );
   }
 
-  function addPerson(role: Person["contribution_role"]) {
+  function addPerson(role: Person["contribution_role"], focusNew = false) {
     const sameRole = value.filter((p) => p.contribution_role === role);
+    if (role === "adviser" && sameRole.length >= MAX_ADVISERS) return;
+    if (focusNew) {
+      pendingFocusIndex.current = value.length;
+    }
     onChange([
       ...value,
       {
@@ -123,6 +155,17 @@ export function PeopleBuilder({ value, onChange, errors = {} }: PeopleBuilderPro
         sort_order: sameRole.length + 1,
       },
     ]);
+  }
+
+  function handlePersonKeyDown(
+    event: KeyboardEvent<HTMLInputElement>,
+    role: Person["contribution_role"],
+  ) {
+    if (event.key !== "Enter") return;
+    event.preventDefault();
+    if (event.ctrlKey || event.metaKey) {
+      addPerson(role, true);
+    }
   }
 
   return (
@@ -135,7 +178,7 @@ export function PeopleBuilder({ value, onChange, errors = {} }: PeopleBuilderPro
               Authors
             </p>
             <p className="mt-0.5 text-[10px] text-[var(--color-text-muted)] opacity-50">
-              Ordered list · first entry = primary author
+              Ordered list · first entry = primary author · Ctrl+Enter to add another
             </p>
           </div>
           <button
@@ -155,7 +198,9 @@ export function PeopleBuilder({ value, onChange, errors = {} }: PeopleBuilderPro
               <PersonRow
                 key={gIdx}
                 person={author}
+                inputRef={setInputRef(gIdx)}
                 onChangeName={(name) => updateName(gIdx, name)}
+                onKeyDown={(event) => handlePersonKeyDown(event, "author")}
                 onRemove={() => removePerson(gIdx)}
                 canRemove={authors.length > 1}
                 error={errors[gIdx]}
@@ -176,7 +221,7 @@ export function PeopleBuilder({ value, onChange, errors = {} }: PeopleBuilderPro
               Advisers
             </p>
             <p className="mt-0.5 text-[10px] text-[var(--color-text-muted)] opacity-50">
-              Include title if applicable (e.g. Dr., PhD)
+              Include title if applicable (e.g. Dr., PhD) · Ctrl+Enter to add another
             </p>
           </div>
           <button
@@ -200,7 +245,9 @@ export function PeopleBuilder({ value, onChange, errors = {} }: PeopleBuilderPro
                 <PersonRow
                   key={gIdx}
                   person={adviser}
+                  inputRef={setInputRef(gIdx)}
                   onChangeName={(name) => updateName(gIdx, name)}
+                  onKeyDown={(event) => handlePersonKeyDown(event, "adviser")}
                   onRemove={() => removePerson(gIdx)}
                   canRemove={true}
                   error={errors[gIdx]}

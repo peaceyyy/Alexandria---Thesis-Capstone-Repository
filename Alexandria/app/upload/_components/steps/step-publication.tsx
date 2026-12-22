@@ -40,7 +40,7 @@ export function StepPublication({
       {projectProgress !== "completed" ? (
         <p className="rounded-lg border border-[var(--color-separator)] bg-[var(--color-surface-alt)] p-4 text-sm leading-6 text-[var(--color-text-muted)]">
           {publicReleaseEnabled
-            ? "This work is in progress. Its available PDF will be University only after our modetators review it."
+            ? "This work is in progress. Its available PDF will be kept University only until our moderators review it."
             : "This work is in progress. Its available PDF will be visible only to approved, signed-in DCISM community accounts after staff review."}
         </p>
       ) : (
@@ -91,7 +91,7 @@ export function StepPublication({
           {publicReleaseEnabled && (
             <Field
               label="Publication Date"
-              hint="Optional date of formal publication."
+              hint="Optional date of formal publication. Presenting at a conference does not mean immediate publication — leave this blank until proceedings or a journal issue is officially out."
             >
               <DatePicker
                 label="publication date"

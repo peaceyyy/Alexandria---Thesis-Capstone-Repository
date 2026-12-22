@@ -143,7 +143,7 @@ export function SignUpForm({
         autoCapitalize="none"
         spellCheck={false}
         placeholder="name@usc.edu.ph"
-        hint="Used to verify your @usc.edu.ph affiliation and receive review updates."
+        hint="For students currently enrolled as of this A.Y. and active faculty with an @usc.edu.ph inbox. Used to verify your affiliation and receive review updates."
         value={input.email}
         onChange={(event) => {
           const email = event.target.value;
@@ -280,6 +280,17 @@ export function SignUpForm({
       >
         {pending ? "Creating account..." : "Create Account"}
       </button>
+
+      <p className="text-center text-xs leading-relaxed text-[var(--color-text-muted)]">
+        Can&apos;t sign in or don&apos;t have access to your USC email? Reach out to{" "}
+        <a
+          href="mailto:24103175@usc.edu.ph"
+          className="font-semibold text-[var(--color-brand-text)] hover:underline"
+        >
+          24103175@usc.edu.ph
+        </a>
+        .
+      </p>
     </form>
   );
 }

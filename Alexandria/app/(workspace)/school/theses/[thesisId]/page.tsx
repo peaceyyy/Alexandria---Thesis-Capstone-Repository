@@ -5,6 +5,7 @@ import { getCurrentUser } from "@/lib/services/auth-service";
 import { isSchoolThesisBrowseEnabled } from "@/lib/services/school-thesis-browse";
 import { getSchoolThesisById } from "@/lib/services/school-thesis-detail";
 import { getSafeReturnHref } from "@/lib/navigation/return-href";
+import { parseThesisIdParam } from "@/lib/navigation/thesis-slug";
 import { ThesisDetailView } from "@/components/layout/thesis-detail-view";
 
 export default async function SchoolThesisDetailsPage({
@@ -20,9 +21,9 @@ export default async function SchoolThesisDetailsPage({
 
   const { thesisId } = await params;
   const query = await searchParams;
-  const id = Number(thesisId);
+  const id = parseThesisIdParam(thesisId);
 
-  if (!Number.isSafeInteger(id) || id < 1) {
+  if (id === null) {
     notFound();
   }
 

@@ -16,6 +16,7 @@ import { FilterBar } from "@/components/layout/filter-bar";
 import { getSubmissionStatusLabel, getSubmissionStatusValue, SubmissionStatusFilter } from "@/components/layout/submission-status-filter";
 import { ResultUpdateProvider, useResultUpdate } from "@/components/layout/result-update-context";
 import { useLocalStorageValue } from "@/components/layout/use-local-storage-value";
+import { buildThesisPath } from "@/lib/navigation/thesis-slug";
 
 export type BrowseThesisItem = ThesisCard & {
   reviewStatus?: ReviewStatus;
@@ -475,7 +476,7 @@ function ThesesBrowserInner({
                 return (
                   <Link
                     key={item.id}
-                    href={`/school/theses/${item.id}${returnToQuery}`}
+                    href={`${buildThesisPath("/school/theses", item.id, item.title)}${returnToQuery}`}
                     className={viewMode === "comfortable" ? "block h-full" : "block"}
                   >
                     {card}
@@ -495,7 +496,7 @@ function ThesesBrowserInner({
               ) : (
                 <Link
                   key={item.id}
-                  href={`/theses/${item.id}${returnToQuery}`}
+                  href={`${buildThesisPath("/theses", item.id, item.title)}${returnToQuery}`}
                   className={viewMode === "comfortable" ? "block h-full" : "block"}
                 >
                   {card}

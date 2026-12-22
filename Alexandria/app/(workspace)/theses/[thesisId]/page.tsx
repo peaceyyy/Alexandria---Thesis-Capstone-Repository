@@ -1,6 +1,7 @@
 import { getCurrentUser } from "@/lib/services/auth-service";
 import { getThesisById } from "@/lib/services/thesis-service";
 import { getSafeReturnHref } from "@/lib/navigation/return-href";
+import { parseThesisIdParam } from "@/lib/navigation/thesis-slug";
 import { ThesisDetailView } from "@/components/layout/thesis-detail-view";
 
 export default async function ThesisDetails({
@@ -12,9 +13,9 @@ export default async function ThesisDetails({
 }) {
   const { thesisId } = await params;
   const query = await searchParams;
-  const id = Number(thesisId);
+  const id = parseThesisIdParam(thesisId);
 
-  if (!Number.isInteger(id) || id <= 0) {
+  if (id === null) {
     return (
       <div className="flex min-h-svh items-center justify-center text-[var(--color-text)]">
         Thesis not found
