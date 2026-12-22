@@ -1,12 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useForm, FormProvider } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ArrowLeft, ChevronLeft, ChevronRight } from "lucide-react";
 
-import { formSchema, type FormValues, STEPS, FIELD_STEP_MAP } from "@/lib/upload/schema";
+import { formSchema, createThesisFormSchema, getFieldStepMap, type FormValues, STEPS } from "@/lib/upload/schema";
 import { serializeResearchAreaIds } from "@/lib/domain/research-areas";
 import { submitThesis } from "@/lib/services/submission-service";
 import { submitSchoolThesis } from "@/lib/services/school-submission-service";
@@ -31,10 +31,12 @@ const TOTAL_STEPS = STEPS.length;
 
 type ThesisUploadWizardProps = {
   mode?: "supabase" | "school";
+  publicReleaseEnabled?: boolean;
+  autoAcceptSubmission?: boolean;
 };
 
 /** Shared 7-step submission wizard supporting both Supabase and DCISM school uploads. */
-export function ThesisUploadWizard({ mode = "supabase" }: ThesisUploadWizardProps) {
+export function ThesisUploadWizard({ mode = "supabase", publicReleaseEnabled = false, autoAcceptSubmission = false }: ThesisUploadWizardProps) {
   const router = useRouter();
   const isSchoolMode = mode === "school";
   const showTeaser = !isSchoolMode;
@@ -59,7 +61,7 @@ export function ThesisUploadWizard({ mode = "supabase" }: ThesisUploadWizardProp
   const attemptRequestIdRef = useRef<string | null>(null);
 
   const methods = useForm<FormValues>({
-    resolver: zodResolver(formSchema),
+    resolver: zodResolver(publicReleaseEnabled ? createThesisFormSchema(true) : formSchema),
     mode: "onChange",
     defaultValues: {
       title: "",
@@ -68,6 +70,8 @@ export function ThesisUploadWizard({ mode = "supabase" }: ThesisUploadWizardProp
       type_of_study: "thesis",
       project_progress: "in_progress",
       proposal_approved_on: "",
+      completed_on: "",
+      conference_presented_on: "",
       research_areas: [],
       authors: [
         {
@@ -88,6 +92,7 @@ export function ThesisUploadWizard({ mode = "supabase" }: ThesisUploadWizardProp
   });
 
   const projectProgress = methods.watch("project_progress");
+  const studyType = methods.watch("type_of_study");
   const isPdfRequired = !isSchoolMode || projectProgress === "completed";
 
   useEffect(() => {
@@ -98,12 +103,17 @@ export function ThesisUploadWizard({ mode = "supabase" }: ThesisUploadWizardProp
   }, [methods]);
 
   const { isDirty, errors } = methods.formState;
+  const fieldStepMap = useMemo(
+    () => getFieldStepMap(publicReleaseEnabled),
+    [publicReleaseEnabled],
+  );
   const isSupplementalStepComplete = useCallback(
     (step: number) => step !== 6 || !isPdfRequired || Boolean(selectedFile),
     [isPdfRequired, selectedFile],
   );
   const { completedSteps, markStepIncomplete, validateStep } = useStepCompletion({
     methods,
+    fieldStepMap,
     isSupplementalStepComplete,
   });
 
@@ -226,6 +236,9 @@ export function ThesisUploadWizard({ mode = "supabase" }: ThesisUploadWizardProp
 
     try {
       const data = methods.getValues();
+      const isCompleted = data.project_progress === "completed";
+      const isThesis = data.type_of_study === "thesis";
+      const isCapstone = data.type_of_study === "capstone";
 
       const payload = {
         title: data.title,
@@ -236,10 +249,14 @@ export function ThesisUploadWizard({ mode = "supabase" }: ThesisUploadWizardProp
         tags: data.tags,
         project_progress: data.project_progress,
         proposal_approved_on: data.proposal_approved_on,
-        publication_date: data.publication_date,
-        publication_link: data.publication_link,
-        deployment_link: data.type_of_study === "capstone" ? data.deployment_link || undefined : undefined,
-        conference: data.conference,
+        ...(publicReleaseEnabled ? {
+          completed_on: isCompleted ? data.completed_on : "",
+          conference_presented_on: isCompleted && isThesis ? data.conference_presented_on : "",
+        } : {}),
+        publication_date: isCompleted ? data.publication_date : "",
+        publication_link: isCompleted ? data.publication_link : "",
+        deployment_link: isCompleted && isCapstone ? data.deployment_link || undefined : undefined,
+        conference: isCompleted && (!publicReleaseEnabled || isThesis) ? data.conference : "",
         recommendations: data.recommendations,
         lessons_learned: data.lessons_learned.join("\n"),
         study_type: data.type_of_study,
@@ -259,7 +276,10 @@ export function ThesisUploadWizard({ mode = "supabase" }: ThesisUploadWizardProp
         if (result.error || !result.data) {
           throw new Error(result.error?.message || "Failed to submit school thesis");
         }
-        router.push(`/school/theses/${result.data.id}?submitted=1`);
+        const successQuery = result.data.reviewStatus === "accepted"
+          ? "?accepted=1"
+          : result.data.reviewStatus === "for_review" ? "?submitted=1" : "";
+        router.push(`/school/theses/${result.data.id}${successQuery}`);
         return;
       }
 
@@ -284,7 +304,7 @@ export function ThesisUploadWizard({ mode = "supabase" }: ThesisUploadWizardProp
   const errorSteps =
     currentStep === TOTAL_STEPS
       ? Object.keys(errors)
-          .map((field) => FIELD_STEP_MAP[field] as number | undefined)
+          .map((field) => fieldStepMap[field] as number | undefined)
           .filter((s): s is number => s !== undefined)
           .concat(isPdfRequired && !selectedFile ? [6] : [])
       : [];
@@ -307,7 +327,7 @@ export function ThesisUploadWizard({ mode = "supabase" }: ThesisUploadWizardProp
             Back
           </button>
           <Stepper
-            steps={STEPS}
+            steps={publicReleaseEnabled ? STEPS.map((step) => step.id === 2 ? { ...step, label: "Presentation & Publication" } : step) : STEPS}
             currentStep={currentStep}
             completedSteps={completedSteps}
             errorSteps={errorSteps}
@@ -325,8 +345,8 @@ export function ThesisUploadWizard({ mode = "supabase" }: ThesisUploadWizardProp
                 : "motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-left-4 motion-safe:duration-200",
             )}
           >
-            {currentStep === 1 && <StepStudyBasics />}
-            {currentStep === 2 && <StepPublication />}
+            {currentStep === 1 && <StepStudyBasics publicReleaseEnabled={publicReleaseEnabled} />}
+            {currentStep === 2 && <StepPublication publicReleaseEnabled={publicReleaseEnabled} />}
             {currentStep === 3 && <StepPeople />}
             {currentStep === 4 && <StepContent />}
             {currentStep === 5 && <StepInsights />}
@@ -340,10 +360,13 @@ export function ThesisUploadWizard({ mode = "supabase" }: ThesisUploadWizardProp
                 teaserError={teaserError ?? undefined}
                 isPdfRequired={isPdfRequired}
                 showTeaser={showTeaser}
+                publicReleaseEnabled={publicReleaseEnabled}
+                studyType={studyType}
               />
             )}
             {currentStep === 7 && (
               <StepReview
+                publicReleaseEnabled={publicReleaseEnabled}
                 onGoToStep={goToStep}
                 selectedFile={selectedFile}
                 teaserFile={selectedTeaser}
@@ -426,7 +449,7 @@ export function ThesisUploadWizard({ mode = "supabase" }: ThesisUploadWizardProp
                   onClick={handleOpenSubmit}
                   className="flex h-10 items-center gap-1.5 rounded-lg bg-[var(--color-brand)] px-5 text-sm font-semibold text-white transition-[background-color,transform] duration-150 hover:bg-[var(--color-brand-bright)] motion-safe:active:translate-y-px motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-brand-bright)]/30 focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--color-bg)]"
                 >
-                  Submit Thesis
+                  {autoAcceptSubmission ? "Submit & approve" : "Submit Thesis"}
                   <ChevronRight size={14} aria-hidden />
                 </button>
               </>
@@ -447,6 +470,8 @@ export function ThesisUploadWizard({ mode = "supabase" }: ThesisUploadWizardProp
         onConfirm={handleConfirmSubmit}
         isSubmitting={isSubmitting}
         error={submitError}
+        autoAcceptSubmission={autoAcceptSubmission}
+        publicReleaseEnabled={publicReleaseEnabled}
       />
     </FormProvider>
   );

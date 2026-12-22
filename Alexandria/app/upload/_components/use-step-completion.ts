@@ -11,18 +11,20 @@ type ValidateStepOptions = {
 
 type UseStepCompletionOptions = {
   methods: UseFormReturn<FormValues>;
+  fieldStepMap?: Record<string, number>;
   initialCompletedSteps?: number[];
   isSupplementalStepComplete?: (step: number) => boolean;
 };
 
-function getStepFields(step: number) {
-  return Object.entries(FIELD_STEP_MAP)
+function getStepFields(step: number, fieldStepMap: Record<string, number>) {
+  return Object.entries(fieldStepMap)
     .filter(([, fieldStep]) => fieldStep === step)
     .map(([field]) => field as keyof FormValues);
 }
 
 export function useStepCompletion({
   methods,
+  fieldStepMap = FIELD_STEP_MAP,
   initialCompletedSteps = [],
   isSupplementalStepComplete,
 }: UseStepCompletionOptions) {
@@ -32,7 +34,7 @@ export function useStepCompletion({
     async (step: number, { shouldFocus = false }: ValidateStepOptions = {}) => {
       if (step >= STEPS.length) return true;
 
-      const fields = getStepFields(step);
+      const fields = getStepFields(step, fieldStepMap);
       const fieldsAreValid = fields.length
         ? await methods.trigger(fields, { shouldFocus })
         : true;
@@ -46,7 +48,7 @@ export function useStepCompletion({
 
       return isComplete;
     },
-    [isSupplementalStepComplete, methods],
+    [fieldStepMap, isSupplementalStepComplete, methods],
   );
 
   const markStepIncomplete = useCallback((step: number) => {

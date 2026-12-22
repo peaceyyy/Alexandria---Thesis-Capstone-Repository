@@ -3,7 +3,7 @@
 import { useEffect, useMemo } from "react";
 import { useFormContext } from "react-hook-form";
 import { ArrowRight, CircleAlert, CircleCheck } from "lucide-react";
-import { type FormValues, FIELD_STEP_MAP, STEPS } from "@/lib/upload/schema";
+import { type FormValues, getFieldStepMap, STEPS } from "@/lib/upload/schema";
 import { getResearchAreaLabel } from "@/lib/domain/research-areas";
 import { cn } from "@/lib/utils";
 import { PdfAttachmentCard } from "@/components/thesis/pdf-attachment-card";
@@ -15,6 +15,7 @@ interface StepReviewProps {
   onOpenSubmit: () => void;
   isPdfRequired?: boolean;
   showTeaser?: boolean;
+  publicReleaseEnabled?: boolean;
 }
 
 // ─── Small read-only summary row ──────────────────────────────────────────────
@@ -132,9 +133,9 @@ export function StepReview({
   onGoToStep,
   selectedFile,
   teaserFile,
-  onOpenSubmit,
   isPdfRequired = true,
   showTeaser = true,
+  publicReleaseEnabled = false,
 }: StepReviewProps) {
   const {
     watch,
@@ -149,16 +150,21 @@ export function StepReview({
 
   const values = watch();
 
+  const fieldStepMap = useMemo(
+    () => getFieldStepMap(publicReleaseEnabled),
+    [publicReleaseEnabled],
+  );
+
   // Determine which wizard steps have errors
   const errorSteps = useMemo(() => {
     const stepsWithErrors = new Set<number>();
     Object.entries(errors).forEach(([field]) => {
-      const step = FIELD_STEP_MAP[field];
+      const step = fieldStepMap[field];
       if (step) stepsWithErrors.add(step);
     });
     if (isPdfRequired && !selectedFile) stepsWithErrors.add(6);
     return stepsWithErrors;
-  }, [errors, isPdfRequired, selectedFile]);
+  }, [errors, fieldStepMap, isPdfRequired, selectedFile]);
 
   const hasAnyError = errorSteps.size > 0;
   const authorsList = values.authors.filter((a) => a.contribution_role === "author");
@@ -203,17 +209,21 @@ export function StepReview({
         </div>
         <SummaryRow label="Progress" value={values.project_progress === "completed" ? "Completed" : "Work in progress"} />
         <SummaryRow label="Proposal Approval Date" value={values.proposal_approved_on} />
-        {values.project_progress === "completed" && <SummaryRow label="Publication Date" value={values.publication_date} />}
+        {values.project_progress === "completed" && <SummaryRow label={publicReleaseEnabled ? "Final Defense Date" : "Publication Date"} value={publicReleaseEnabled ? values.completed_on : values.publication_date} />}
       </ReviewSection>
 
       {/* Step 2 — Publication */}
       {values.project_progress === "completed" && <ReviewSection
         stepId={2}
-        stepLabel={STEPS[1].label}
+        stepLabel={publicReleaseEnabled ? "Presentation & Publication" : STEPS[1].label}
         hasError={errorSteps.has(2)}
         onFix={() => onGoToStep(2)}
       >
-        <SummaryRow label="Conference" value={values.conference} />
+        {(!publicReleaseEnabled || values.type_of_study === "thesis") && (
+          <SummaryRow label="Conference" value={values.conference} />
+        )}
+        {publicReleaseEnabled && values.type_of_study === "thesis" && <SummaryRow label="Conference Presentation Date" value={values.conference_presented_on} />}
+        {publicReleaseEnabled && <SummaryRow label="Publication Date" value={values.publication_date} />}
         <SummaryRow label="Publication Link" value={values.publication_link} />
         {values.type_of_study === "capstone" && (
           <SummaryRow label="Deployment Link" value={values.deployment_link} />

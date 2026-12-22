@@ -24,11 +24,7 @@ export function StepContent() {
       description="Describe what your thesis is about and how it can be discovered."
     >
       {/* Abstract */}
-      <Field
-        label="Abstract"
-        required
-        hint="Click the card below to open the writing editor."
-      >
+      <Field label="Abstract" required>
         <ModalEditor
           label="Abstract"
           value={abstract}

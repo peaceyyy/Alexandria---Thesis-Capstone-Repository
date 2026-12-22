@@ -17,6 +17,8 @@ interface SubmitConfirmDialogProps {
   onConfirm: () => void;
   isSubmitting: boolean;
   error?: string | null;
+  autoAcceptSubmission?: boolean;
+  publicReleaseEnabled?: boolean;
 }
 
 export function SubmitConfirmDialog({
@@ -25,6 +27,8 @@ export function SubmitConfirmDialog({
   onConfirm,
   isSubmitting,
   error,
+  autoAcceptSubmission = false,
+  publicReleaseEnabled = false,
 }: SubmitConfirmDialogProps) {
   return (
     <Dialog open={open} onOpenChange={(isOpen) => { if (!isOpen && !isSubmitting) onCancel(); }}>
@@ -40,11 +44,14 @@ export function SubmitConfirmDialog({
             </span>
           </div>
           <DialogTitle className="text-base font-semibold text-[var(--color-text)]">
-            Submit this thesis?
+            {autoAcceptSubmission ? "Submit and approve this study?" : "Submit this thesis?"}
           </DialogTitle>
           <DialogDescription className="text-[var(--color-text-muted)]">
-            Submissions enter review. Only administrators can approve and publish records after the
-            same metadata and PDF checks.
+            {autoAcceptSubmission
+              ? "As an administrator, your submission will be accepted immediately for University-only access. Eligible completed studies can be made public through a separate staff decision."
+              : publicReleaseEnabled
+                ? "Your submission will enter staff review for University-only access."
+                : "Submissions enter review. Only administrators can approve and publish records after the same metadata and PDF checks."}
           </DialogDescription>
         </DialogHeader>
 
@@ -92,7 +99,7 @@ export function SubmitConfirmDialog({
                 Submitting…
               </span>
             ) : (
-              "Submit Thesis"
+              autoAcceptSubmission ? "Submit & approve" : "Submit Thesis"
             )}
           </Button>
         </DialogFooter>

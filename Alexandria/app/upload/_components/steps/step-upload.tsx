@@ -3,6 +3,8 @@
 import { ImagePlus } from "lucide-react";
 import { StepWrapper } from "./_helpers";
 import { PdfDropzone } from "@/app/upload/_components/pdf-dropzone";
+import { STUDY_PDF_GUIDANCE } from "@/components/thesis/study-guidance";
+import type { StudyType } from "@/lib/services/types";
 
 interface StepUploadProps {
   file: File | null;
@@ -13,6 +15,8 @@ interface StepUploadProps {
   teaserError?: string;
   isPdfRequired?: boolean;
   showTeaser?: boolean;
+  publicReleaseEnabled?: boolean;
+  studyType?: StudyType;
 }
 
 export function StepUpload({
@@ -24,12 +28,18 @@ export function StepUpload({
   teaserError,
   isPdfRequired = true,
   showTeaser = true,
+  publicReleaseEnabled = false,
+  studyType = "thesis",
 }: StepUploadProps) {
+  const documentGuidance = isPdfRequired ? STUDY_PDF_GUIDANCE[studyType] : STUDY_PDF_GUIDANCE.inProgress;
+
   return (
     <StepWrapper
       title="Submission materials"
       description={
-        isPdfRequired
+        publicReleaseEnabled
+          ? documentGuidance
+          : isPdfRequired
           ? showTeaser
             ? "Add the required thesis PDF first. A teaser is optional, but helps your work read clearly in the repository."
             : "Add the required thesis PDF before sending your submission."
@@ -39,7 +49,7 @@ export function StepUpload({
       <section aria-labelledby="thesis-pdf-heading">
         <div className="mb-3 flex items-baseline justify-between gap-4">
           <div>
-            <h3 id="thesis-pdf-heading" className="text-sm font-semibold text-[var(--color-text)]">Thesis PDF</h3>
+            <h3 id="thesis-pdf-heading" className="text-sm font-semibold text-[var(--color-text)]">{publicReleaseEnabled ? "Study PDF" : "Thesis PDF"}</h3>
             <p className="mt-1 text-sm leading-5 text-[var(--color-text-muted)]">
               {isPdfRequired
                 ? "One PDF is required before you can send the submission."
@@ -51,7 +61,7 @@ export function StepUpload({
               isPdfRequired ? "text-[var(--color-brand)]" : "text-[var(--color-text-muted)]"
             }`}
           >
-            {isPdfRequired ? "Required" : "Optional for WIP"}
+            {isPdfRequired ? "Required" : publicReleaseEnabled ? "Optional" : "Optional for WIP"}
           </span>
         </div>
         <PdfDropzone file={file} onChange={onChange} error={error} />

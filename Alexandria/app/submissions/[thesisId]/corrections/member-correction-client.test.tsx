@@ -121,4 +121,148 @@ describe("MemberCorrectionClient", () => {
     ).toBeInTheDocument();
     expect(screen.queryByText(/choose teaser image/i)).not.toBeInTheDocument();
   });
+
+  it("keeps fields with moderator comments visible and preserves draft values when toggling progress", async () => {
+    const user = userEvent.setup();
+    const stagingCompleted = {
+      ...submission,
+      id: 7,
+      projectProgress: "completed",
+      proposalApprovedOn: "2026-01-15",
+      completedOn: "2026-03-01",
+      conferencePresentedOn: "2026-04-01",
+      conference: "ICCS 2026",
+      publicationDate: "2026-05-01",
+      publicationLink: "https://example.org/paper",
+      publicReleased: false,
+      fieldComments: [
+        {
+          id: 1,
+          thesisId: 7,
+          fieldKey: "conference",
+          comment: "Include full venue name.",
+          createdByUserId: "mod-1",
+          createdByName: "Mod",
+          createdAt: "2026-05-02T00:00:00Z",
+          addressedAt: null,
+          addressedByUserId: null,
+          memberRevisedAt: null,
+        },
+        {
+          id: 2,
+          thesisId: 7,
+          fieldKey: "completed_on",
+          comment: "Verify final defense date.",
+          createdByUserId: "mod-1",
+          createdByName: "Mod",
+          createdAt: "2026-05-02T00:00:00Z",
+          addressedAt: null,
+          addressedByUserId: null,
+          memberRevisedAt: null,
+        },
+      ],
+    } as unknown as ReviewSubmission;
+
+    render(<MemberCorrectionClient initialSubmission={stagingCompleted} />);
+
+    const progressSelect = screen.getByDisplayValue("Completed");
+    await user.selectOptions(progressSelect, "in_progress");
+
+    // Fields with moderator comments stay visible (disabled) instead of vanishing.
+    expect(screen.getByText("Conference")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("ICCS 2026")).toBeDisabled();
+    expect(screen.getByText("Final defense date")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("2026-03-01")).toBeDisabled();
+
+    // Switching back to Completed preserves the typed draft without wiping it.
+    await user.selectOptions(progressSelect, "completed");
+    expect(screen.getByDisplayValue("ICCS 2026")).toBeEnabled();
+    expect(screen.getByDisplayValue("2026-03-01")).toBeEnabled();
+    expect(screen.getByDisplayValue("https://example.org/paper")).toBeInTheDocument();
+  });
+
+  it("sends empty string deployment_link when cleared on a capstone so the server clears it", async () => {
+    const user = userEvent.setup();
+    const saveCorrection = vi.fn(async () => ({ data: stagingCapstone, error: null }));
+    const stagingCapstone = {
+      ...submission,
+      id: 9,
+      studyType: "capstone",
+      projectProgress: "completed",
+      proposalApprovedOn: "2026-01-15",
+      completedOn: "2026-03-01",
+      deploymentLink: "https://old-demo.example.org",
+      publicReleased: false,
+    } as unknown as ReviewSubmission;
+
+    render(
+      <MemberCorrectionClient
+        initialSubmission={stagingCapstone}
+        actions={{ saveCorrection, resubmit: vi.fn() }}
+      />,
+    );
+
+    const deploymentInput = screen.getByDisplayValue("https://old-demo.example.org");
+    await user.clear(deploymentInput);
+    await user.click(screen.getByRole("button", { name: /save changes/i }));
+
+    expect(saveCorrection).toHaveBeenCalledWith(
+      expect.objectContaining({
+        values: expect.objectContaining({ deployment_link: "" }),
+      }),
+    );
+  });
+
+  it("clears the saved notice when a contributor is edited and disables deployment_link on WIP capstones", async () => {
+    const wipCapstone = {
+      ...submission,
+      id: 12,
+      studyType: "capstone",
+      projectProgress: "in_progress",
+      proposalApprovedOn: "2026-01-15",
+      deploymentLink: "https://old-demo.example.org",
+      publicReleased: false,
+      contributorEntries: [
+        {
+          user_id: null,
+          display_name: "Jane Doe",
+          contribution_role: "author",
+          sort_order: 0,
+        },
+      ],
+      fieldComments: [
+        {
+          id: 5,
+          thesisId: 12,
+          fieldKey: "deployment_link",
+          comment: "Check deployment link.",
+          createdByUserId: "mod-1",
+          createdByName: "Mod",
+          createdAt: "2026-05-02T00:00:00Z",
+          addressedAt: null,
+          addressedByUserId: null,
+          memberRevisedAt: null,
+        },
+      ],
+    } as unknown as ReviewSubmission;
+    const saveCorrection = vi.fn(async () => ({ data: wipCapstone, error: null }));
+
+    render(
+      <MemberCorrectionClient
+        initialSubmission={wipCapstone}
+        actions={{ saveCorrection, resubmit: vi.fn() }}
+      />,
+    );
+
+    const deploymentInput = screen.getByDisplayValue("https://old-demo.example.org");
+    expect(deploymentInput).toBeDisabled();
+    expect(screen.getByText(/no longer applicable — review comment preserved/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /save changes/i }));
+    const savedNotice = await screen.findByText(/draft saved\./i);
+    expect(savedNotice).toBeInTheDocument();
+
+    fireEvent.change(screen.getByDisplayValue("Jane Doe"), { target: { value: "Jane M. Doe" } });
+    expect(screen.queryByText(/draft saved\./i)).not.toBeInTheDocument();
+  });
 });

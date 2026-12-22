@@ -25,7 +25,7 @@ export function StepInsights() {
       <Field
         label="Recommendations"
         required
-        hint="Click the card to open the editor. Describe future research directions, limitations, and suggested improvements."
+        hint="Describe future research directions, limitations, and suggested improvements."
       >
         <ModalEditor
           label="Recommendations"

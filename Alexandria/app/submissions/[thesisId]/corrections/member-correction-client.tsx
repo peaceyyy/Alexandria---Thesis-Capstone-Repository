@@ -56,6 +56,7 @@ import type {
 } from "@/lib/services/types";
 import { getCorrectionSummary } from "@/lib/review/correction-state";
 import type { ProjectProgress } from "@/lib/domain/progress-policy";
+import { getCurrentCalendarDate } from "@/lib/upload/submission-validation";
 import styles from "./member-correction-client.module.css";
 
 const LessonsModal = dynamic(
@@ -76,8 +77,10 @@ type CorrectionForm = {
   title: string;
   department: string;
   studyType: "thesis" | "capstone";
-  projectProgress: ProjectProgress;
+  projectProgress: ProjectProgress | null;
   proposalApprovedOn: string;
+  completedOn: string;
+  conferencePresentedOn: string;
   publicationDate: string;
   publicationLink: string;
   deploymentLink: string;
@@ -112,6 +115,8 @@ function createForm(submission: ReviewSubmission): CorrectionForm {
     studyType: submission.studyType,
     projectProgress: submission.projectProgress,
     proposalApprovedOn: submission.proposalApprovedOn ?? "",
+    completedOn: submission.completedOn ?? "",
+    conferencePresentedOn: submission.conferencePresentedOn ?? "",
     publicationDate: submission.publicationDate ?? "",
     publicationLink: submission.publicationLink ?? "",
     deploymentLink: submission.deploymentLink ?? "",
@@ -133,17 +138,24 @@ function createForm(submission: ReviewSubmission): CorrectionForm {
   };
 }
 
-function toUpdateValues(form: CorrectionForm) {
+function toUpdateValues(form: CorrectionForm, publicReleaseEnabled: boolean) {
+  const isCompleted = form.projectProgress === "completed";
+  const isThesis = form.studyType === "thesis";
+  const dropCompletionFields = publicReleaseEnabled && !isCompleted;
   return {
     title: form.title,
     department: form.department,
     study_type: form.studyType,
-    project_progress: form.projectProgress,
+    project_progress: form.projectProgress ?? undefined,
     proposal_approved_on: form.proposalApprovedOn,
-    publication_date: form.publicationDate,
-    publication_link: form.publicationLink,
-    deployment_link: form.studyType === "capstone" ? form.deploymentLink.trim() || undefined : undefined,
-    conference: form.conference,
+    ...(publicReleaseEnabled ? {
+      completed_on: isCompleted ? form.completedOn : "",
+      conference_presented_on: isCompleted && isThesis ? form.conferencePresentedOn : "",
+    } : {}),
+    publication_date: dropCompletionFields ? "" : form.publicationDate,
+    publication_link: dropCompletionFields ? "" : form.publicationLink,
+    deployment_link: !dropCompletionFields && form.studyType === "capstone" ? form.deploymentLink.trim() : "",
+    conference: dropCompletionFields || (publicReleaseEnabled && !isThesis) ? "" : form.conference,
     research_area: serializeResearchAreaIds(form.researchAreaIds),
     abstract: form.abstract,
     recommendations: form.recommendations,
@@ -345,6 +357,7 @@ export function MemberCorrectionClient({
     }));
     hasUnsavedWorkRef.current = true;
     setHasUnsavedChanges(true);
+    setNotice(null);
   };
 
   const handleCommentIconClick = useCallback(
@@ -366,7 +379,7 @@ export function MemberCorrectionClient({
 
     const result = await correctionActions.saveCorrection({
       thesisId: submission.id,
-      values: toUpdateValues(form),
+      values: toUpdateValues(form, submission.publicReleased !== undefined),
       file: selectedPdfAtSave,
     });
 
@@ -447,6 +460,34 @@ export function MemberCorrectionClient({
 
   const isLocked = submission.reviewStatus !== "flagged";
   const canResubmit = !isLocked && !hasUnsavedWork;
+  const publicReleaseEnabled = submission.publicReleased !== undefined;
+  const isCompletedDraft = form.projectProgress === "completed";
+  const isThesisDraft = form.studyType === "thesis";
+  const completedOnApplicable = publicReleaseEnabled && isCompletedDraft;
+  const conferencePresentedOnApplicable = publicReleaseEnabled && isCompletedDraft && isThesisDraft;
+  const publicationDateApplicable = !publicReleaseEnabled || isCompletedDraft;
+  const publicationLinkApplicable = !publicReleaseEnabled || isCompletedDraft;
+  const conferenceApplicable = !publicReleaseEnabled || (isCompletedDraft && isThesisDraft);
+  const deploymentLinkApplicable = form.studyType === "capstone" && (!publicReleaseEnabled || isCompletedDraft);
+  const showCompletedOn = completedOnApplicable || (publicReleaseEnabled && commentsFor("completed_on").length > 0);
+  const showConferencePresentedOn = conferencePresentedOnApplicable || (publicReleaseEnabled && commentsFor("conference_presented_on").length > 0);
+  const showPublicationDate = publicationDateApplicable || commentsFor("publication_date").length > 0;
+  const showPublicationLink = publicationLinkApplicable || commentsFor("publication_link").length > 0;
+  const showConference = conferenceApplicable || commentsFor("conference").length > 0;
+  const showDeploymentLink = deploymentLinkApplicable || commentsFor("deployment_link").length > 0;
+  const hasHiddenCompletionDraft = Boolean(
+    publicReleaseEnabled
+      && !isCompletedDraft
+      && (
+        form.completedOn
+        || form.conferencePresentedOn
+        || form.publicationDate
+        || form.publicationLink.trim()
+        || form.deploymentLink.trim()
+        || form.conference.trim()
+      ),
+  );
+  const today = getCurrentCalendarDate();
 
   return (
     <div className={styles.page}>
@@ -591,13 +632,22 @@ export function MemberCorrectionClient({
               onCommentIconClick={handleCommentIconClick}
             >
               <select
-                value={form.projectProgress}
-                onChange={(event) => updateField("projectProgress", event.target.value as ProjectProgress)}
+                value={form.projectProgress ?? ""}
+                onChange={(event) => {
+                  const nextProgress = event.target.value === "" ? null : (event.target.value as ProjectProgress);
+                  updateField("projectProgress", nextProgress);
+                }}
                 disabled={isLocked}
               >
+                {form.projectProgress === null && <option value="">Progress unverified — choose one</option>}
                 <option value="in_progress">Work in progress</option>
                 <option value="completed">Completed</option>
               </select>
+              {hasHiddenCompletionDraft && (
+                <p style={{ marginTop: 6, fontSize: 12, color: "var(--color-text-muted)" }}>
+                  Hidden completion, conference, and deployment details stay preserved while editing and will be cleared when you save.
+                </p>
+              )}
             </Field>
             <Field
               fieldKey="proposal_approved_on"
@@ -606,7 +656,7 @@ export function MemberCorrectionClient({
               activeField={activeCommentField}
               onCommentIconClick={handleCommentIconClick}
             >
-              <input type="date" value={form.proposalApprovedOn} onChange={(event) => updateField("proposalApprovedOn", event.target.value)} disabled={isLocked} />
+              <input type="date" max={today} value={form.proposalApprovedOn} onChange={(event) => updateField("proposalApprovedOn", event.target.value)} disabled={isLocked} />
             </Field>
           </div>
 
@@ -643,13 +693,7 @@ export function MemberCorrectionClient({
                 value={form.studyType}
                 onChange={(event) => {
                   const studyType = event.target.value as CorrectionForm["studyType"];
-                  setForm((current) => ({
-                    ...current,
-                    studyType,
-                    deploymentLink: studyType === "capstone" ? current.deploymentLink : "",
-                  }));
-                  hasUnsavedWorkRef.current = true;
-                  setHasUnsavedChanges(true);
+                  updateField("studyType", studyType);
                 }}
                 disabled={isLocked}
               >
@@ -659,56 +703,82 @@ export function MemberCorrectionClient({
             </Field>
           </div>
 
-          <div className={styles.twoColumns}>
-            <Field
-              fieldKey="publication_date"
-              label="Publication date"
-              comments={commentsFor("publication_date")}
-              activeField={activeCommentField}
-              onCommentIconClick={handleCommentIconClick}
-            >
-              <input
-                type="date"
-                value={form.publicationDate}
-                onChange={(event) =>
-                  updateField("publicationDate", event.target.value)
-                }
-                disabled={isLocked}
-              />
-            </Field>
-            <Field
-              fieldKey="conference"
-              label="Conference"
-              comments={commentsFor("conference")}
-              activeField={activeCommentField}
-              onCommentIconClick={handleCommentIconClick}
-            >
-              <input
-                value={form.conference}
-                onChange={(event) =>
-                  updateField("conference", event.target.value)
-                }
-                disabled={isLocked}
-              />
-            </Field>
-          </div>
+          {(showCompletedOn || showConferencePresentedOn) && <div className={styles.twoColumns}>
+            {showCompletedOn && (
+              <Field fieldKey="completed_on" label="Final defense date" comments={commentsFor("completed_on")} activeField={activeCommentField} onCommentIconClick={handleCommentIconClick}>
+                <input type="date" max={today} value={form.completedOn} onChange={(event) => updateField("completedOn", event.target.value)} disabled={isLocked || !completedOnApplicable} />
+                {!completedOnApplicable && <p style={{ marginTop: 4, fontSize: 12, color: "var(--color-text-muted)" }}>No longer applicable — review comment preserved.</p>}
+              </Field>
+            )}
+            {showConferencePresentedOn && (
+              <Field fieldKey="conference_presented_on" label="Conference presentation date" comments={commentsFor("conference_presented_on")} activeField={activeCommentField} onCommentIconClick={handleCommentIconClick}>
+                <input type="date" max={today} value={form.conferencePresentedOn} onChange={(event) => updateField("conferencePresentedOn", event.target.value)} disabled={isLocked || !conferencePresentedOnApplicable} />
+                {!conferencePresentedOnApplicable && <p style={{ marginTop: 4, fontSize: 12, color: "var(--color-text-muted)" }}>No longer applicable — review comment preserved.</p>}
+              </Field>
+            )}
+          </div>}
+          {(showPublicationDate || showConference) && (
+            <div className={styles.twoColumns}>
+              {showPublicationDate && (
+                <Field
+                  fieldKey="publication_date"
+                  label="Publication date"
+                  comments={commentsFor("publication_date")}
+                  activeField={activeCommentField}
+                  onCommentIconClick={handleCommentIconClick}
+                >
+                  <input
+                    type="date"
+                    max={today}
+                    value={form.publicationDate}
+                    onChange={(event) =>
+                      updateField("publicationDate", event.target.value)
+                    }
+                    disabled={isLocked || !publicationDateApplicable}
+                  />
+                  {!publicationDateApplicable && <p style={{ marginTop: 4, fontSize: 12, color: "var(--color-text-muted)" }}>No longer applicable — review comment preserved.</p>}
+                </Field>
+              )}
+              {showConference && (
+                <Field
+                  fieldKey="conference"
+                  label="Conference"
+                  comments={commentsFor("conference")}
+                  activeField={activeCommentField}
+                  onCommentIconClick={handleCommentIconClick}
+                >
+                  <input
+                    value={form.conference}
+                    onChange={(event) =>
+                      updateField("conference", event.target.value)
+                    }
+                    disabled={isLocked || !conferenceApplicable}
+                  />
+                  {!conferenceApplicable && <p style={{ marginTop: 4, fontSize: 12, color: "var(--color-text-muted)" }}>No longer applicable — review comment preserved.</p>}
+                </Field>
+              )}
+            </div>
+          )}
 
-          <Field
-            fieldKey="publication_link"
-            label="Publication link"
-            comments={commentsFor("publication_link")}
-            activeField={activeCommentField}
-            onCommentIconClick={handleCommentIconClick}
-          >
-            <input
-              type="url"
-              value={form.publicationLink}
-              onChange={(event) =>
-                updateField("publicationLink", event.target.value)
-              }
-              disabled={isLocked}
-            />
-          </Field>
+          {showPublicationLink && (
+            <Field
+              fieldKey="publication_link"
+              label="Publication link"
+              comments={commentsFor("publication_link")}
+              activeField={activeCommentField}
+              onCommentIconClick={handleCommentIconClick}
+            >
+              <input
+                type="url"
+                value={form.publicationLink}
+                onChange={(event) =>
+                  updateField("publicationLink", event.target.value)
+                }
+                disabled={isLocked || !publicationLinkApplicable}
+              />
+              {!publicationLinkApplicable && <p style={{ marginTop: 4, fontSize: 12, color: "var(--color-text-muted)" }}>No longer applicable — review comment preserved.</p>}
+            </Field>
+          )}
 
           <PeopleEditor
             label="Authors"
@@ -724,6 +794,7 @@ export function MemberCorrectionClient({
               setForm((current) => ({ ...current, contributors }));
               hasUnsavedWorkRef.current = true;
               setHasUnsavedChanges(true);
+              setNotice(null);
             }}
           />
           <PeopleEditor
@@ -740,6 +811,7 @@ export function MemberCorrectionClient({
               setForm((current) => ({ ...current, contributors }));
               hasUnsavedWorkRef.current = true;
               setHasUnsavedChanges(true);
+              setNotice(null);
             }}
           />
 
@@ -811,7 +883,7 @@ export function MemberCorrectionClient({
             />
           </Field>
 
-          {(form.studyType === "capstone" || commentsFor("deployment_link").length > 0) && (
+          {showDeploymentLink && (
             <Field
               fieldKey="deployment_link"
               label="Deployment link"
@@ -823,9 +895,10 @@ export function MemberCorrectionClient({
                 type="url"
                 value={form.deploymentLink}
                 onChange={(event) => updateField("deploymentLink", event.target.value)}
-                disabled={isLocked || form.studyType !== "capstone"}
-                placeholder={form.studyType === "capstone" ? "https://" : "No longer applicable"}
+                disabled={isLocked || !deploymentLinkApplicable}
+                placeholder={deploymentLinkApplicable ? "https://" : "No longer applicable"}
               />
+              {!deploymentLinkApplicable && <p style={{ marginTop: 4, fontSize: 12, color: "var(--color-text-muted)" }}>No longer applicable — review comment preserved.</p>}
             </Field>
           )}
 

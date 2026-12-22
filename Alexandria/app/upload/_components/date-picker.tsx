@@ -2,14 +2,18 @@
 
 import { useMemo, useState } from "react";
 import { Popover } from "@base-ui/react/popover";
-import { CalendarIcon, ChevronDown } from "lucide-react";
+import { CalendarIcon, ChevronDown, X } from "lucide-react";
 import { Calendar } from "@/components/ui/calendar";
+import { getCurrentCalendarDate } from "@/lib/upload/submission-validation";
 import { cn } from "@/lib/utils";
 
 interface DatePickerProps {
   value: string; // "YYYY-MM-DD" or ""
   onChange: (value: string) => void;
-  max?: string; // "YYYY-MM-DD" — hard ceiling (today)
+  max?: string; // "YYYY-MM-DD" — hard ceiling (defaults to today in Asia/Manila)
+  label?: string; // lowercase field name for accessible labels, e.g. "proposal approval date"
+  clearable?: boolean;
+  disabled?: boolean;
   error?: boolean;
 }
 
@@ -52,12 +56,24 @@ function formatDate(date?: Date) {
   }).format(date);
 }
 
-export function DatePicker({ value, onChange, max, error }: DatePickerProps) {
+export function DatePicker({
+  value,
+  onChange,
+  max,
+  label = "date",
+  clearable = false,
+  disabled = false,
+  error,
+}: DatePickerProps) {
   const [open, setOpen] = useState(false);
   const selectedDate = useMemo(() => parseISODate(value), [value]);
-  const maxDate = useMemo(() => parseISODate(max) ?? new Date(), [max]);
+  const maxDate = useMemo(
+    () => parseISODate(max ?? getCurrentCalendarDate()) ?? new Date(),
+    [max],
+  );
   const minDate = useMemo(() => new Date(MIN_YEAR, 0, 1), []);
   const displayDate = formatDate(selectedDate);
+  const dialogLabel = label.charAt(0).toUpperCase() + label.slice(1);
 
   function handleSelect(date: Date | undefined) {
     if (!date) return;
@@ -66,12 +82,18 @@ export function DatePicker({ value, onChange, max, error }: DatePickerProps) {
     setOpen(false);
   }
 
+  function handleClear() {
+    onChange("");
+    setOpen(false);
+  }
+
   return (
-    <Popover.Root open={open} onOpenChange={setOpen}>
+    <Popover.Root open={disabled ? false : open} onOpenChange={(next) => !disabled && setOpen(next)}>
       <Popover.Trigger
-        aria-label={`Select publication date${selectedDate ? `: ${displayDate}` : ""}`}
+        disabled={disabled}
+        aria-label={`Select ${label}${selectedDate ? `: ${displayDate}` : ""}`}
         className={cn(
-          "flex h-[42px] w-full items-center gap-2 rounded-md border bg-[var(--color-surface)] px-3 text-left text-sm transition-colors",
+          "flex h-[42px] w-full items-center gap-2 rounded-md border bg-[var(--color-surface)] px-3 text-left text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-50",
           error
             ? "border-[var(--color-danger)]/50 text-[var(--color-text)] focus-visible:border-[var(--color-danger)]/80"
             : "border-[var(--color-separator)] text-[var(--color-text)] hover:border-[var(--color-separator-mid)] focus-visible:border-[var(--color-brand-bright)]/70",
@@ -103,7 +125,7 @@ export function DatePicker({ value, onChange, max, error }: DatePickerProps) {
           }}
         >
           <Popover.Popup
-            aria-label="Publication date"
+            aria-label={dialogLabel}
             className="z-50 rounded-md border border-[var(--color-separator)] bg-[var(--color-surface)] p-2 text-[var(--color-text)] shadow-lg outline-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95"
             role="dialog"
           >
@@ -130,6 +152,18 @@ export function DatePicker({ value, onChange, max, error }: DatePickerProps) {
                 weekday: "text-[var(--color-text-muted)]",
               }}
             />
+            {clearable && selectedDate && (
+              <div className="mt-1 border-t border-[var(--color-separator)] pt-1.5">
+                <button
+                  type="button"
+                  onClick={handleClear}
+                  className="flex w-full items-center justify-center gap-1.5 rounded-sm px-2 py-1.5 text-xs font-medium text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-separator)] hover:text-[var(--color-text)]"
+                >
+                  <X className="size-3.5" aria-hidden />
+                  Clear date
+                </button>
+              </div>
+            )}
           </Popover.Popup>
         </Popover.Positioner>
       </Popover.Portal>

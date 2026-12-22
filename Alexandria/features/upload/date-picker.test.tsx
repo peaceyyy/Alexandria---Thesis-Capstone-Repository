@@ -11,6 +11,7 @@ describe("DatePicker", () => {
 
     render(
       <DatePicker
+        label="publication date"
         value="2026-05-07"
         max="2026-07-15"
         onChange={onChange}
@@ -28,5 +29,28 @@ describe("DatePicker", () => {
     );
 
     expect(onChange).toHaveBeenCalledWith("2026-05-08");
+  });
+
+  it("uses the provided field label and clears an optional date when clearable", async () => {
+    const onChange = vi.fn();
+    const user = userEvent.setup();
+
+    render(
+      <DatePicker
+        label="conference presentation date"
+        clearable
+        value="2026-05-07"
+        max="2026-07-15"
+        onChange={onChange}
+      />,
+    );
+
+    await user.click(
+      screen.getByRole("button", { name: /select conference presentation date/i }),
+    );
+    expect(screen.getByRole("dialog", { name: "Conference presentation date" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /clear date/i }));
+    expect(onChange).toHaveBeenCalledWith("");
   });
 });
