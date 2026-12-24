@@ -294,9 +294,28 @@ describe("submitSchoolThesis", () => {
     expect(await readdir(tempRoot)).toHaveLength(0);
   });
 
-  it("omits every public-release column on the production schema", async () => {
+  it("includes public-release milestone columns on the production schema", async () => {
     vi.stubEnv("APP_ENV", "production");
     vi.stubEnv("DCISM_POSTGRES_SCHEMA", "alexandria_prod_db");
+    vi.mocked(requireSession).mockResolvedValue({ ...makeMember(), role: "admin" });
+
+    const result = await submitSchoolThesis(makePacket(makePayload({
+      project_progress: "completed",
+      completed_on: "2026-02-01",
+      publication_date: "2026-02-01",
+      publication_link: "https://example.invalid/paper",
+      conference: "DCISM Colloquium",
+    }), makePdfFile()));
+
+    expect(result.error).toBeNull();
+    expect(result.data?.reviewStatus).toBe("accepted");
+    const fragments = txCalls[0]!.filter((entry): entry is { fragment: string } => typeof entry === "object" && entry !== null && "fragment" in entry);
+    expect(fragments.some((entry) => entry.fragment.includes("completed_on") && entry.fragment.includes("conference_presented_on"))).toBe(true);
+  });
+
+  it("omits every public-release column on unmigrated schemas", async () => {
+    vi.stubEnv("APP_ENV", "production");
+    vi.stubEnv("DCISM_POSTGRES_SCHEMA", "alexandria_legacy");
     vi.mocked(requireSession).mockResolvedValue({ ...makeMember(), role: "admin" });
 
     const result = await submitSchoolThesis(makePacket(makePayload({

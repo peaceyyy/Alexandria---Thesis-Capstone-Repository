@@ -1015,7 +1015,7 @@ describe("school-review-service", () => {
       expect(pdfQueries.some((q) => q.includes("'public_withdrawn'"))).toBe(true);
     });
 
-    it("omits all four public-release columns when querying the production schema", async () => {
+    it("includes public-release columns when querying the production schema", async () => {
       vi.stubEnv("APP_ENV", "production");
       vi.stubEnv("DCISM_POSTGRES_SCHEMA", "alexandria_prod_db");
       vi.mocked(requireRole).mockResolvedValue(admin());
@@ -1023,6 +1023,25 @@ describe("school-review-service", () => {
       const sqlMock = createSqlMock(async (query) => {
         queries.push(query);
         if (query.includes("FROM alexandria_prod_db.theses")) return [makeDbThesis({ review_status: "accepted" })];
+        return [];
+      });
+      vi.mocked(getSchoolWritePool).mockReturnValue(sqlMock as never);
+
+      await listSchoolReviewSubmissions({ reviewStatus: "accepted" });
+      const selectQuery = queries.find((q) => q.includes("FROM alexandria_prod_db.theses"));
+      expect(selectQuery).toContain("public_released_at");
+      expect(selectQuery).toContain("public_released_by");
+      expect(selectQuery).toContain("'publicReleased'");
+    });
+
+    it("omits all four public-release columns on unmigrated schemas", async () => {
+      vi.stubEnv("APP_ENV", "production");
+      vi.stubEnv("DCISM_POSTGRES_SCHEMA", "alexandria_legacy");
+      vi.mocked(requireRole).mockResolvedValue(admin());
+      const queries: string[] = [];
+      const sqlMock = createSqlMock(async (query) => {
+        queries.push(query);
+        if (query.includes("FROM alexandria_legacy.theses")) return [makeDbThesis({ review_status: "accepted" })];
         return [];
       });
       vi.mocked(getSchoolWritePool).mockReturnValue(sqlMock as never);

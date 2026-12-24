@@ -53,17 +53,27 @@ vi.mock("postgres", () => {
 vi.mock("server-only", () => ({}));
 vi.mock("next/headers", () => ({ headers: vi.fn() }));
 
-describe("staging public release schema gate", () => {
+describe("public release schema gate", () => {
   afterEach(() => vi.unstubAllEnvs());
 
-  it("enables only the migrated scratch schema outside an explicitly production environment", () => {
+  it("enables staging and production schemas only in their matching environments", () => {
     vi.stubEnv("APP_ENV", "staging");
     vi.stubEnv("DCISM_POSTGRES_SCHEMA", "alexandria_scratch");
     expect(isSchoolPublicReleaseEnabled()).toBe(true);
     vi.stubEnv("DCISM_POSTGRES_SCHEMA", "alexandria_prod_db");
     expect(isSchoolPublicReleaseEnabled()).toBe(false);
+
     vi.stubEnv("APP_ENV", "production");
     vi.stubEnv("DCISM_POSTGRES_SCHEMA", "alexandria_scratch");
+    expect(isSchoolPublicReleaseEnabled()).toBe(false);
+    vi.stubEnv("DCISM_POSTGRES_SCHEMA", "alexandria_prod_db");
+    expect(isSchoolPublicReleaseEnabled()).toBe(true);
+
+    vi.stubEnv("APP_ENV", "");
+    vi.stubEnv("DCISM_POSTGRES_SCHEMA", "alexandria_prod_db");
+    expect(isSchoolPublicReleaseEnabled()).toBe(true);
+
+    vi.stubEnv("DCISM_POSTGRES_SCHEMA", "alexandria_legacy");
     expect(isSchoolPublicReleaseEnabled()).toBe(false);
   });
 });
@@ -412,12 +422,26 @@ describe("querySchoolTheses and querySchoolBrowseYears visibility scopes", () =>
     expect(sqlCapture.queries[0]).not.toContain("t.public_released_at IS NOT NULL AND t.public_released_by IS NOT NULL");
   });
 
-  it("omits public-release columns on production queries even for guests", async () => {
+  it("filters guests to released rows on production while allowing university members to see unreleased rows", async () => {
     vi.stubEnv("APP_ENV", "production");
     vi.stubEnv("DCISM_POSTGRES_SCHEMA", "alexandria_prod_db");
 
     await querySchoolTheses(emptyFilters, ["completed"], 0, 20, "public_only");
     expect(sqlCapture.queries[0]).toContain("alexandria_prod_db.theses");
+    expect(sqlCapture.queries[0]).toContain("t.public_released_at IS NOT NULL AND t.public_released_by IS NOT NULL");
+
+    sqlCapture.queries = [];
+    await querySchoolTheses(emptyFilters, ["completed"], 0, 20, "university");
+    expect(sqlCapture.queries[0]).toContain("alexandria_prod_db.theses");
+    expect(sqlCapture.queries[0]).not.toContain("t.public_released_at IS NOT NULL AND t.public_released_by IS NOT NULL");
+  });
+
+  it("omits public-release columns on unmigrated schemas even for guests", async () => {
+    vi.stubEnv("APP_ENV", "production");
+    vi.stubEnv("DCISM_POSTGRES_SCHEMA", "alexandria_legacy");
+
+    await querySchoolTheses(emptyFilters, ["completed"], 0, 20, "public_only");
+    expect(sqlCapture.queries[0]).toContain("alexandria_legacy.theses");
     expect(sqlCapture.queries[0]).not.toContain("public_released_at");
     expect(sqlCapture.queries[0]).not.toContain("public_released_by");
   });

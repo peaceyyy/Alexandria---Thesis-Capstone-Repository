@@ -97,10 +97,18 @@ export function isStagingEnvironment(): boolean {
   return process.env.DCISM_POSTGRES_SCHEMA?.trim() === "alexandria_scratch";
 }
 
-/** The public-release columns are deployed only on the staging scratch schema. */
+const PUBLIC_RELEASE_SCHEMAS = new Set(["alexandria_scratch", "alexandria_prod_db"]);
+
+/** The public-release columns are deployed on the staging scratch and production schemas. */
 export function isSchoolPublicReleaseEnabled(): boolean {
-  return isStagingEnvironment()
-    && process.env.DCISM_POSTGRES_SCHEMA?.trim() === "alexandria_scratch";
+  const schema = process.env.DCISM_POSTGRES_SCHEMA?.trim();
+  if (!schema || !PUBLIC_RELEASE_SCHEMAS.has(schema)) {
+    return false;
+  }
+  // Prevent cross-wiring between staging and production environments.
+  return schema === "alexandria_scratch"
+    ? isStagingEnvironment()
+    : !isStagingEnvironment();
 }
 
 /**
