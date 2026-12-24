@@ -1,6 +1,6 @@
 # Repository Access and Progress Policy
 
-**Status:** Updated for the `study-public-release` model on DCISM staging (`alexandria_scratch`). Production (`alexandria_prod_db`) and legacy Supabase remain on the prior contract until their own reviewed migrations and cutovers.
+**Status:** Updated for the `study-public-release` model on DCISM PostgreSQL (`alexandria_scratch` and `alexandria_prod_db`). Legacy Supabase remains on the prior contract until its own reviewed migration.
 
 See the [glossary](../glossary.md) for the agreed display vocabulary and metadata terms.
 
@@ -17,7 +17,7 @@ by topic tags.
 | Study type | Academic work category | `thesis` or `capstone` |
 | Project progress | Academic completion | `in_progress` or `completed` |
 | Review status | Staff workflow | `for_review`, `flagged`, `accepted`, or `trashed` |
-| Public release | Staff-approved public visibility on staging | Paired `public_released_at` and `public_released_by` |
+| Public release | Staff-approved public visibility on DCISM PostgreSQL | Paired `public_released_at` and `public_released_by` |
 
 The user-facing label for `project_progress` is **Progress**. Do not call it
 paper status: a capstone is not necessarily a paper, and status is already used
@@ -34,7 +34,7 @@ remain pending.
 
 - `proposal_approved_on` is required.
 - A WIP PDF is allowed and expected when a document is available.
-- On staging, a proposal, current draft or full manuscript is appropriate for Work in progress. Prefer the conference-format paper if it has already been submitted to a conference.
+- On DCISM PostgreSQL, a proposal, current draft or full manuscript is appropriate for Work in progress. Prefer the conference-format paper if it has already been submitted to a conference.
 - Final defense date, conference presentation date, publication link,
   publication date, conference, and deployment link are not required and are
   cleared on save under the `study-public-release` model.
@@ -42,13 +42,13 @@ remain pending.
 
 ### Completed
 
-Under the `study-public-release` model (active on staging `alexandria_scratch`),
+Under the `study-public-release` model (enabled on `alexandria_scratch` and `alexandria_prod_db`),
 a **Completed** record represents work that has passed its final departmental
 defense (Thesis 2 or Capstone 2). Academic completion is separate from public
 release:
 
 - Final PDF is required.
-- On staging, prefer the formatted conference submission for a completed thesis, including while conference acceptance or presentation is pending. For a completed capstone, the final capstone paper or report is appropriate, preferably in a conference format when available. This is document guidance for contributors and reviewers.
+- On DCISM PostgreSQL, prefer the formatted conference submission for a completed thesis, including while conference acceptance or presentation is pending. For a completed capstone, the final capstone paper or report is appropriate, preferably in a conference format when available. This is document guidance for contributors and reviewers.
 - `proposal_approved_on` and `completed_on` (Final Defense Date) are required.
 - `conference`, `conference_presented_on`, `publication_date`,
   `publication_link`, and `deployment_link` are optional when saving a
@@ -62,8 +62,8 @@ release:
   - Both require staff confirmation that the primary PDF may be shared
     publicly.
 
-> **Production & legacy Supabase note:** While `isSchoolPublicReleaseEnabled()`
-> is `false` (on `alexandria_prod_db` and legacy Supabase), Completed still
+> **Legacy Supabase & unmigrated schema note:** While `isSchoolPublicReleaseEnabled()`
+> is `false` (on legacy Supabase or unmigrated schemas), Completed still
 > follows the previous contract requiring `proposal_approved_on`,
 > `publication_date`, `publication_link`, and `conference`, and accepted
 > Completed records are visible to guests immediately.
@@ -72,7 +72,7 @@ release:
 
 | Viewer | Work in progress (accepted) | Completed, accepted, not yet released | Completed, accepted, and Public |
 | --- | --- | --- | --- |
-| Guest | No access | No access (staging `study-public-release`) | Public record page and public PDF |
+| Guest | No access | No access (DCISM PostgreSQL `study-public-release`) | Public record page and public PDF |
 | Approved, active USC account | Browse and open available WIP documents | Browse and open University-only completed documents | Public-record access plus community features |
 | Submitter and staff | Own/review material allowed by role | Review and administration actions allowed by role | Review and administration actions allowed by role |
 
@@ -111,5 +111,5 @@ mapping before traffic is switched.
 - The staff-only onboarding/template experience is designed in its own task.
 - The method for issuing alumni accounts is a separate account-administration
   decision.
-- Production (`alexandria_prod_db`) and legacy Supabase schema migrations and
-  cutovers require separate approvals outside this policy document.
+- Legacy Supabase schema migrations and cutovers require separate approvals
+  outside this policy document.

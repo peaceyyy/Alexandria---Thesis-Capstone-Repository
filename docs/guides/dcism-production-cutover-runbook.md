@@ -44,6 +44,7 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=
 SUPABASE_SERVICE_ROLE_KEY=
 
 # DCISM PostgreSQL runtime guards
+APP_ENV=production
 DCISM_POSTGRES_ALLOWED_HOSTS=alexandria.dcism.org
 DCISM_POSTGRES_SCHEMA=alexandria_prod_db
 DCISM_POSTGRES_ALLOW_LOCALHOST=false
@@ -75,14 +76,15 @@ Provision all 3 Option A database slots in the DCISM control panel first, then r
 | --- | --- | --- | --- |
 | 1 | [prod-inventory.sql](../sql/checks/school-postgres/preflight/prod-inventory.sql) | Prod DB owner | Checks `current_database()`, `current_user`, `server_version`, schema creation rights, `public` objects, extensions, `alexandria_prod_db_exists = false`, and `alexandria_scratch_exists` (`false` confirms isolated DB). |
 | 2 | [prod-login-candidates.sql](../sql/checks/school-postgres/preflight/prod-login-candidates.sql) | Prod DB owner | Verifies both prod login slots exist, can log in and connect, have no admin flags, are not members of DB/schema owners, are distinct (`browse <> write`), lack `CREATE` on `alexandria_prod_db`, and have no access to `alexandria_scratch` (safe if schema absent). |
-| 3 | [create-prod-schema.sql](../sql/school-postgres/create-prod-schema.sql) | Prod DB owner | Creates `alexandria_prod_db` (plain `CREATE SCHEMA` fails if it already exists), revokes `PUBLIC` grants, creates all 6 tables (`thesis_tags.thesis_id` includes `ON DELETE CASCADE`; no `profile_links`), and adds all 10 standalone indexes. |
+| 3 | [create-prod-schema.sql](../sql/school-postgres/create-prod-schema.sql) | Prod DB owner | Creates `alexandria_prod_db` (plain `CREATE SCHEMA` fails if it already exists), revokes `PUBLIC` grants, creates all 6 tables (`thesis_tags.thesis_id` includes `ON DELETE CASCADE`; no `profile_links`), includes the 4 public-release columns and constraints, and adds all 10 standalone indexes. *(For an existing DB created from the earlier 16-column snapshot, run [add-prod-public-release.sql](../sql/school-postgres/add-prod-public-release.sql) instead, then verify with [prod-public-release-postflight.sql](../sql/checks/school-postgres/postflight/prod-public-release-postflight.sql).)* |
 | 4 | [prod-owner-grant-check.sql](../sql/checks/school-postgres/preflight/prod-owner-grant-check.sql) | Prod DB owner | Confirms ownership, `USAGE WITH GRANT OPTION`, and all required table/column/sequence `WITH GRANT OPTION` privileges before granting. |
 | 5 | [grant-prod-browse-login.sql](../sql/school-postgres/grant-prod-browse-login.sql) | Prod DB owner | Grants `USAGE` on `alexandria_prod_db` and `SELECT` on `theses`, `thesis_authors`, `thesis_tags`, and `thesis_files` only (no comments, audits, sequences, or writes). |
-| 6 | [grant-prod-write-login.sql](../sql/school-postgres/grant-prod-write-login.sql) | Prod DB owner | Grants `USAGE`, table `SELECT`/`INSERT`, scoped column `UPDATE` (16 mutable `theses` columns, `thesis_files.is_primary`, 3 `thesis_review_comments` columns), `DELETE` on `thesis_authors`/`thesis_tags`/`thesis_review_comments`, append-only `thesis_audits`, and `USAGE, SELECT` on all 6 `*_id_seq` sequences. |
+| 6 | [grant-prod-write-login.sql](../sql/school-postgres/grant-prod-write-login.sql) | Prod DB owner | Grants `USAGE`, table `SELECT`/`INSERT`, scoped column `UPDATE` (20 mutable `theses` columns, including `completed_on`, `conference_presented_on`, `public_released_at`, and `public_released_by`; `thesis_files.is_primary`; 3 `thesis_review_comments` columns), `DELETE` on `thesis_authors`/`thesis_tags`/`thesis_review_comments`, append-only `thesis_audits`, and `USAGE, SELECT` on all 6 `*_id_seq` sequences. |
 | 7 | [prod-schema-postflight.sql](../sql/checks/school-postgres/postflight/prod-schema-postflight.sql) | Prod DB owner | Confirms `0` rows in all 6 tables, `profile_links_absent = true`, `validated_cascading_fks = 5`, `matched_expected_indexes = 10`, and `0` `PUBLIC` grants on schema, tables, and sequences. |
 | 8 | [prod-role-grants-postflight.sql](../sql/checks/school-postgres/postflight/prod-role-grants-postflight.sql) | Prod DB owner | Verifies full browse/write privilege matrix, blocked immutable columns/deletes/truncates, `distinct_from_browse = true`, and no cross-schema `alexandria_scratch` access. |
 | 9 | [prod-runtime-browse-check.sql](../sql/checks/school-postgres/postflight/prod-runtime-browse-check.sql) | Prod **browse** login (`psql`) | Confirms non-owner login session, `0` rows on 4 browse tables, and no access to comments, audits, `CREATE`, or writes. |
 | 10 | [prod-runtime-write-check.sql](../sql/checks/school-postgres/postflight/prod-runtime-write-check.sql) | Prod **write** login (`psql`) | Confirms non-owner login session, `0` rows on all 6 tables, and no `CREATE`, `DELETE` on `theses`/`files`, or `UPDATE` on `thesis_audits`. |
+| 11 | [prod-public-release-postflight.sql](../sql/checks/school-postgres/postflight/prod-public-release-postflight.sql) | Prod DB owner | Verifies the 4 public-release columns, validated constraints (`theses_public_release_check`, expanded `field_key` and audit `event` checks), and browse/write role grants after fresh setup or migration. |
 
 ## Filesystem & app deployment (DCISM SSH)
 
@@ -133,8 +135,8 @@ Provision all 3 Option A database slots in the DCISM control panel first, then r
 
 1. Sign in as an approved owner/admin account at `https://alexandria.dcism.org` (using the shared Supabase Auth project).
 2. Submit **1** temporary smoke-test thesis with a small PDF, verify it appears in the review queue, verify the PDF streams through the app (and is withheld when signed out if not yet accepted/completed), and record its exact numeric `id` and `<uuid>.pdf` filename.
-3. Run [prod-smoke-test-cleanup.sql](../sql/checks/school-postgres/postflight/prod-smoke-test-cleanup.sql) as the `alexandria_prod_db` schema owner with `smoke_test_thesis_id` set to that exact `id`. The script verifies `total_theses = 1`, logs the `<uuid>.pdf` storage key(s), confirms `ON DELETE CASCADE` clears all 5 child tables, and rolls back on any mismatch.
-   *(If you want the first real submission to start at `id = 1`, you may optionally uncomment the `TRUNCATE ... RESTART IDENTITY` block in that file before opening submissions — never after real submissions exist.)*
+3. Clean up the smoke-test record as the `alexandria_prod_db` schema owner inside a transaction (`DELETE FROM alexandria_prod_db.theses WHERE id = <smoke_test_thesis_id>;` after verifying `total_theses = 1` and logging its `storage_key` values from `alexandria_prod_db.thesis_files`). Confirm `ON DELETE CASCADE` clears all 5 child tables before committing.
+   *(The earlier `prod-smoke-test-cleanup.sql` helper was removed. If you want the first real submission to start at `id = 1`, you may run `TRUNCATE ... RESTART IDENTITY` before opening submissions — never after real submissions exist.)*
 4. Delete the logged `<uuid>.pdf` file from `/data/users/s24103175/alexandria-data/prod/thesis-pdfs` and confirm the directory is empty (`ls -la`).
 5. Re-run [prod-schema-postflight.sql](../sql/checks/school-postgres/postflight/prod-schema-postflight.sql) and confirm `0` rows across all 6 tables before opening submissions.
 

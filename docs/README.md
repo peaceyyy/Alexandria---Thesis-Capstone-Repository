@@ -14,25 +14,25 @@ The staging public-release model and the production/legacy contract coexist. Che
 
 Plans are kept in one flat directory. Each plan states what remains to be done or approved.
 
-| Topic | Plan |
-| --- | --- |
-| Pilot reliability and archive import | [DCISM pilot](plans/dcism-pilot-plan.md) |
-| Study access and public release | [Study public release](plans/study-public-release-plan.md) |
-| Staff dashboard data and activity | [School PostgreSQL admin dashboard and activity](plans/school-postgres-admin-dashboard-activity-plan.md) |
-| Capstone links and thesis media | [Capstone deployment and teaser workflow](plans/capstone-deployment-and-teaser-workflow-plan.md) |
-| Repository growth | [My Submissions and catalog scaling](plans/my-submissions-and-catalog-scaling-plan.md) |
-| Staff demonstration | [Staff demo templates](plans/staff-demo-templates-plan.md) |
-| Interface readiness | [UI/UX production readiness](plans/ui-ux-production-readiness-plan.md) |
+| Topic                                | Plan                                                                                                     |
+| ------------------------------------ | -------------------------------------------------------------------------------------------------------- |
+| Pilot reliability and archive import | [DCISM pilot](plans/dcism-pilot-plan.md)                                                                 |
+| Study access and public release      | [Study public release](plans/study-public-release-plan.md)                                               |
+| Staff dashboard data and activity    | [School PostgreSQL admin dashboard and activity](plans/school-postgres-admin-dashboard-activity-plan.md) |
+| Capstone links and thesis media      | [Capstone deployment and teaser workflow](plans/capstone-deployment-and-teaser-workflow-plan.md)         |
+| Repository growth                    | [My Submissions and catalog scaling](plans/my-submissions-and-catalog-scaling-plan.md)                   |
+| Staff demonstration                  | [Staff demo templates](plans/staff-demo-templates-plan.md)                                               |
+| Interface readiness                  | [UI/UX production readiness](plans/ui-ux-production-readiness-plan.md)                                   |
 
 ## Guides
 
-| Task | Guide |
-| --- | --- |
-| Develop locally against staging | [Local frontend over an SSH tunnel](guides/local-frontend-ssh-tunnel-backend.md) |
-| Manage staging deployment | [DCISM staging deployment runbook](guides/dcism-staging-deployment-runbook.md) |
-| Manage production cutover | [DCISM production cutover runbook](guides/dcism-production-cutover-runbook.md) |
-| Verify repository access after approval | [Repository access verification](guides/repository-access-verification.md) |
-| Inspect database changes and checks | [SQL ledger](sql/README.md) |
+| Task                                    | Guide                                                                            |
+| --------------------------------------- | -------------------------------------------------------------------------------- |
+| Develop locally against staging         | [Local frontend over an SSH tunnel](guides/local-frontend-ssh-tunnel-backend.md) |
+| Manage staging deployment               | [DCISM staging deployment runbook](guides/dcism-staging-deployment-runbook.md)   |
+| Manage production cutover               | [DCISM production cutover runbook](guides/dcism-production-cutover-runbook.md)   |
+| Verify repository access after approval | [Repository access verification](guides/repository-access-verification.md)       |
+| Inspect database changes and checks     | [SQL ledger](sql/README.md)                                                      |
 
 ## Handoffs and historical reports
 
@@ -42,12 +42,12 @@ Plans are kept in one flat directory. Each plan states what remains to be done o
 
 Selected historical records by topic:
 
-| Topic | Reports |
-| --- | --- |
-| Public release | [Downstream audit](reports/2026-12-22-study-public-release-ux-audit.md) · [Completed remediation plan](reports/2026-12-22-study-public-release-remediation.md) |
-| Migration | [Supabase access audit](reports/2026-12-01-alexandria-supabase-access-audit.md) · [Initial PostgreSQL migration](reports/2026-12-02-school-postgres-data-migration-plan.md) · [Deferred identity migration](reports/2026-12-14-deferred-school-postgres-user-management-plan.md) |
-| Frontend | [Discovery audit](reports/2026-07-25-repository-discovery-ui-audit.md) · [UI/UX audit](reports/2026-07-28-ui-ux-audit.md) · [State inventory](reports/2026-09-20-route-state-inventory.md) · [Component unification](reports/2026-09-20-component-unification-audit.md) · [Motion and loading](reports/2026-12-21-motion-and-loading-implementation.md) |
-| Security | [Supabase security advisor baseline](reports/2026-07-27-supabase-security-advisor-baseline.md) |
+| Topic          | Reports                                                                                                                                                                                                                                                                                                                                                 |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Public release | [Downstream audit](reports/2026-12-22-study-public-release-ux-audit.md) · [Completed remediation plan](reports/2026-12-22-study-public-release-remediation.md)                                                                                                                                                                                          |
+| Migration      | [Supabase access audit](reports/2026-12-01-alexandria-supabase-access-audit.md) · [Initial PostgreSQL migration](reports/2026-12-02-school-postgres-data-migration-plan.md) · [Deferred identity migration](reports/2026-12-14-deferred-school-postgres-user-management-plan.md)                                                                        |
+| Frontend       | [Discovery audit](reports/2026-07-25-repository-discovery-ui-audit.md) · [UI/UX audit](reports/2026-07-28-ui-ux-audit.md) · [State inventory](reports/2026-09-20-route-state-inventory.md) · [Component unification](reports/2026-09-20-component-unification-audit.md) · [Motion and loading](reports/2026-12-21-motion-and-loading-implementation.md) |
+| Security       | [Supabase security advisor baseline](reports/2026-07-27-supabase-security-advisor-baseline.md)                                                                                                                                                                                                                                                          |
 
 ## Naming and organization
 
@@ -59,4 +59,3 @@ Selected historical records by topic:
 - Follow the existing [SQL ledger](sql/README.md) for schema scripts, migration artifacts, and checks. SQL filenames and directory structure follow their operational conventions.
 
 Code and SQL verification require the explicit human review approval laid out in the repository workflow. Browser/E2E testing and deployment have their own approval boundaries.
-
