@@ -1,0 +1,96 @@
+@keyframes wizardHeaderIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -6px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes wizardContentIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes wizardFooterIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes wizardStepForward {
+  from {
+    opacity: 0;
+    transform: translate3d(16px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes wizardStepBackward {
+  from {
+    opacity: 0;
+    transform: translate3d(-16px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes wizardFadeOnly {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.headerEnter {
+  animation: wizardHeaderIn 220ms var(--ease-out) both;
+}
+
+.contentEnter {
+  animation: wizardContentIn 260ms var(--ease-out) 45ms both;
+}
+
+.footerEnter {
+  animation: wizardFooterIn 220ms var(--ease-out) 60ms both;
+}
+
+.stepForward {
+  animation: wizardStepForward 220ms var(--ease-out) both;
+}
+
+.stepBackward {
+  animation: wizardStepBackward 220ms var(--ease-out) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .headerEnter,
+  .footerEnter,
+  .stepForward,
+  .stepBackward {
+    animation: wizardFadeOnly 160ms var(--ease-out) both;
+  }
+
+  .contentEnter {
+    animation: wizardFadeOnly 160ms var(--ease-out) 30ms both;
+  }
+}

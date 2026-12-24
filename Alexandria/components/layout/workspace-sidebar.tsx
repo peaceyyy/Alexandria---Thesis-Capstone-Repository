@@ -30,6 +30,7 @@ import { ActionTooltip, TooltipProvider } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import styles from "./filter-sidebar.module.css";
 import { useLocalStorageValue } from "@/components/layout/use-local-storage-value";
+import { useWorkspaceNavigationRequest } from "@/components/layout/workspace-shell";
 
 type WorkspaceSidebarProps = {
   role: UserRole | null;
@@ -82,10 +83,12 @@ function SidebarContent({
 }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const requestNavigation = useWorkspaceNavigationRequest();
   const display = getRoleDisplay(role);
   const accountName = profileName?.trim() || display.label;
   const isPrivileged = role === "admin" || role === "moderator";
   const contributeHref = isSchoolUploadEnabled ? "/school/upload" : "/upload";
+  const uploadActive = pathname === "/upload" || pathname.startsWith("/school/upload");
   const submissionsHref = isSchoolUploadEnabled ? "/school/submissions" : "/home?mine=1";
   const browseActive = pathname === "/home";
   const supabaseSubmissionsActive = !isSchoolUploadEnabled && pathname === "/home" && searchParams.get("mine") === "1";
@@ -100,28 +103,31 @@ function SidebarContent({
     pathname.startsWith("/admin/all-studies");
   const adminUsersActive =
     pathname === "/admin/users" || pathname.startsWith("/admin/users/");
-  const currentActiveHref = adminUsersActive
-    ? "/admin/users"
-    : adminDashboardActive
-      ? "/admin/dashboard"
-      : schoolReviewActive
-        ? "/school/review"
-        : submissionsActive
-          ? submissionsHref
-          : browseActive
-            ? "/home"
-            : null;
+  const currentActiveHref = uploadActive
+    ? contributeHref
+    : adminUsersActive
+      ? "/admin/users"
+      : adminDashboardActive
+        ? "/admin/dashboard"
+        : schoolReviewActive
+          ? "/school/review"
+          : submissionsActive
+            ? submissionsHref
+            : browseActive
+              ? "/home"
+              : null;
   const routeKey = `${pathname}?${searchParams.toString()}`;
   const [pendingNav, setPendingNav] = useState<{ href: string; fromRoute: string } | null>(null);
   const pendingHref = pendingNav && pendingNav.fromRoute === routeKey ? pendingNav.href : null;
   const activeHref = pendingHref ?? currentActiveHref;
+  const isContributeActive = activeHref === contributeHref;
   const isBrowseActive = activeHref === "/home";
   const isSubmissionsActive = activeHref === submissionsHref;
   const isSchoolReviewActive = activeHref === "/school/review";
   const isAdminDashboardActive = activeHref === "/admin/dashboard";
   const isAdminUsersActive = activeHref === "/admin/users";
 
-  const handleNavClick = (event: MouseEvent<HTMLAnchorElement>, href: string) => {
+  const handleGuardedLinkClick = (event: MouseEvent<HTMLAnchorElement>, href: string) => {
     const isModifiedClick =
       event.metaKey ||
       event.ctrlKey ||
@@ -129,14 +135,22 @@ function SidebarContent({
       event.altKey ||
       event.button !== 0 ||
       event.defaultPrevented;
-    if (!isModifiedClick) {
-      if (href === currentActiveHref) {
-        setPendingNav(null);
-      } else {
-        setPendingNav({ href, fromRoute: routeKey });
-      }
+    if (!isModifiedClick && href !== pathname && !requestNavigation(href)) {
+      event.preventDefault();
+      onNavigate?.();
+      return false;
     }
     onNavigate?.();
+    return !isModifiedClick;
+  };
+
+  const handleNavClick = (event: MouseEvent<HTMLAnchorElement>, href: string) => {
+    if (!handleGuardedLinkClick(event, href)) return;
+    if (href === currentActiveHref) {
+      setPendingNav(null);
+    } else {
+      setPendingNav({ href, fromRoute: routeKey });
+    }
   };
 
   return (
@@ -169,7 +183,8 @@ function SidebarContent({
           ) : (
             <Link
               href={contributeHref}
-              className={styles.ctaButton}
+              className={cn(styles.ctaButton, isContributeActive && styles.ctaButtonActive)}
+              aria-current={isContributeActive ? "page" : undefined}
               aria-label="Contribute a thesis"
               title="Contribute"
               onClick={(event) => handleNavClick(event, contributeHref)}
@@ -180,6 +195,7 @@ function SidebarContent({
               <span className={styles.ctaLabel} aria-hidden={isCollapsed || undefined}>
                 Contribute
               </span>
+              <NavLinkPendingIndicator />
             </Link>
           )}
         </div>
@@ -336,7 +352,7 @@ function SidebarContent({
           <footer className={styles.accountArea}>
             {role ? (
               <div className={cn(styles.accountPill, styles.accountPillSignedIn, display.className)}>
-                <Link href="/profile" draggable={false} className={styles.accountLink} aria-label={`Open profile for ${accountName}`} title={accountName} onClick={onNavigate}>
+                <Link href="/profile" draggable={false} className={styles.accountLink} aria-label={`Open profile for ${accountName}`} title={accountName} onClick={(event) => handleGuardedLinkClick(event, "/profile")}>
                   <span className={styles.roleMarker} aria-hidden>{display.abbreviation}</span>
                   <span className={styles.accountName} aria-hidden={isCollapsed || undefined}>{accountName}</span>
                 </Link>
@@ -350,7 +366,7 @@ function SidebarContent({
               </div>
             ) : (
               <ActionTooltip label="Log in or create a @usc.edu.ph account" side="top">
-                <Link href="/login" draggable={false} className={cn(styles.accountPill, styles.accountLink, display.className)} aria-label="Guest — sign in to Alexandria" onClick={onNavigate}>
+                <Link href="/login" draggable={false} className={cn(styles.accountPill, styles.accountLink, display.className)} aria-label="Guest — sign in to Alexandria" onClick={(event) => handleGuardedLinkClick(event, "/login")}>
                   <span className={styles.roleMarker} aria-hidden>{display.abbreviation}</span>
                   <span className={styles.accountName} aria-hidden={isCollapsed || undefined}>Guest · Sign in</span>
                 </Link>

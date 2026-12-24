@@ -3,6 +3,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import type { AnchorHTMLAttributes, MouseEvent, ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { WorkspaceSidebar } from "./workspace-sidebar";
+import { WorkspaceShell, useWorkspaceNavigationGuard } from "./workspace-shell";
 
 let mockPathname = "/home";
 let mockSearchParams = "";
@@ -135,6 +136,42 @@ describe("WorkspaceSidebar", () => {
     container.querySelectorAll("[class*='navPendingIndicator']").forEach((node) => {
       expect(node).toHaveAttribute("aria-hidden", "true");
     });
+  });
+
+  it("marks Contribute as the active route on /school/upload", () => {
+    mockPathname = "/school/upload";
+    render(<WorkspaceSidebar role="member" profileName="Alex" isSchoolUploadEnabled />);
+
+    expect(screen.getByRole("link", { name: /contribute a thesis/i })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(screen.getByRole("link", { name: /browse research/i })).not.toHaveAttribute(
+      "aria-current",
+    );
+  });
+
+  it("blocks sidebar navigation when a workspace form registers a dirty guard", () => {
+    mockPathname = "/school/upload";
+    const onBlocked = vi.fn();
+
+    function DirtyForm() {
+      useWorkspaceNavigationGuard(true, onBlocked);
+      return <div>Wizard</div>;
+    }
+
+    render(
+      <WorkspaceShell role="member" profileName="Alex" isSchoolUploadEnabled>
+        <DirtyForm />
+      </WorkspaceShell>,
+    );
+
+    fireEvent.click(screen.getByRole("link", { name: /browse research/i }));
+    expect(onBlocked).toHaveBeenCalledWith("/home");
+    expect(screen.getByRole("link", { name: /contribute a thesis/i })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
   });
 
   it("keeps the FAQ modal open when launched from the mobile navigation drawer", () => {

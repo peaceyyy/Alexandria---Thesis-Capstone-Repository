@@ -12,7 +12,7 @@ import { submitThesis } from "@/lib/services/submission-service";
 import { submitSchoolThesis } from "@/lib/services/school-submission-service";
 import { validateTeaserThumbnail, validateThesisPdf } from "@/lib/upload/file-validation";
 
-import { UploadHeader } from "@/app/upload/_components/upload-header";
+import { useWorkspaceNavigationGuard } from "@/components/layout/workspace-shell";
 import { Stepper } from "@/app/upload/_components/stepper";
 import { useStepCompletion } from "@/app/upload/_components/use-step-completion";
 import { ExitWarningDialog } from "@/app/upload/_components/exit-warning-dialog";
@@ -26,6 +26,7 @@ import { StepInsights } from "@/app/upload/_components/steps/step-insights";
 import { StepUpload } from "@/app/upload/_components/steps/step-upload";
 import { StepReview } from "@/app/upload/_components/steps/step-review";
 import { cn } from "@/lib/utils";
+import styles from "./thesis-upload-wizard.module.css";
 
 const TOTAL_STEPS = STEPS.length;
 
@@ -51,6 +52,7 @@ export function ThesisUploadWizard({ mode = "supabase", publicReleaseEnabled = f
   const [teaserError, setTeaserError] = useState<string | null>(null);
 
   const [showExitWarning, setShowExitWarning] = useState(false);
+  const [pendingExitHref, setPendingExitHref] = useState("/home");
   const [showSubmitConfirm, setShowSubmitConfirm] = useState(false);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -117,16 +119,25 @@ export function ThesisUploadWizard({ mode = "supabase", publicReleaseEnabled = f
     isSupplementalStepComplete,
   });
 
+  const hasUnsavedChanges = isDirty || Boolean(selectedFile) || Boolean(selectedTeaser);
+
   useEffect(() => {
     function handleBeforeUnload(e: BeforeUnloadEvent) {
-      if (isDirty || selectedFile || selectedTeaser) {
+      if (hasUnsavedChanges) {
         e.preventDefault();
         e.returnValue = "";
       }
     }
     window.addEventListener("beforeunload", handleBeforeUnload);
     return () => window.removeEventListener("beforeunload", handleBeforeUnload);
-  }, [isDirty, selectedFile, selectedTeaser]);
+  }, [hasUnsavedChanges]);
+
+  const handleBlockedNavigation = useCallback((href: string) => {
+    setPendingExitHref(href);
+    setShowExitWarning(true);
+  }, []);
+
+  useWorkspaceNavigationGuard(hasUnsavedChanges && !isSubmitting, handleBlockedNavigation);
 
   const goToStep = useCallback(
     (step: number) => {
@@ -134,7 +145,12 @@ export function ThesisUploadWizard({ mode = "supabase", publicReleaseEnabled = f
       setDirection(clamped > currentStep ? "forward" : "backward");
       setCurrentStep(clamped);
       setAnimKey((k) => k + 1);
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      const scrollContainer = document.getElementById("workspace-main-content");
+      if (scrollContainer && scrollContainer.scrollHeight > scrollContainer.clientHeight) {
+        scrollContainer.scrollTo({ top: 0, behavior: "smooth" });
+      } else {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
     },
     [currentStep],
   );
@@ -176,8 +192,9 @@ export function ThesisUploadWizard({ mode = "supabase", publicReleaseEnabled = f
     }
   }
 
-  function handleLogoClick() {
-    if (isDirty || selectedFile || selectedTeaser) {
+  function handleBackToHome() {
+    if (hasUnsavedChanges) {
+      setPendingExitHref("/home");
       setShowExitWarning(true);
     } else {
       router.push("/home");
@@ -311,16 +328,20 @@ export function ThesisUploadWizard({ mode = "supabase", publicReleaseEnabled = f
 
   return (
     <FormProvider {...methods}>
-      <form onSubmit={handleFormSubmit} className="flex min-h-screen flex-col bg-[var(--color-bg)]">
+      <form onSubmit={handleFormSubmit} className="flex min-h-full flex-col bg-[var(--color-bg)]">
         <p className="sr-only" role="status" aria-live="polite">
           {wizardStatus}
         </p>
-        <UploadHeader onLogoClick={handleLogoClick} />
 
-        <div className="relative border-b border-[var(--color-separator)] px-4">
+        <div
+          className={cn(
+            "sticky top-0 z-30 border-b border-[var(--color-separator)] bg-[var(--color-bg)]/95 px-4 backdrop-blur-md",
+            styles.headerEnter,
+          )}
+        >
           <button
             type="button"
-            onClick={handleLogoClick}
+            onClick={handleBackToHome}
             className="absolute left-6 top-1/2 hidden h-9 -translate-y-1/2 items-center gap-2 rounded-full border border-[var(--color-separator-mid)] px-3 text-sm font-semibold text-[var(--color-text-muted)] transition-colors hover:border-[var(--color-brand-bright)]/35 hover:bg-[var(--color-text)]/5 hover:text-[var(--color-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-brand-bright)]/30 lg:inline-flex lg:left-10"
           >
             <ArrowLeft size={15} aria-hidden />
@@ -335,14 +356,16 @@ export function ThesisUploadWizard({ mode = "supabase", publicReleaseEnabled = f
           />
         </div>
 
-        <main className="flex-1 px-4 pt-10 pb-24">
+        <div className="flex-1 px-4 pt-10 pb-24">
           <div
             key={animKey}
             className={cn(
               "w-full",
-              direction === "forward"
-                ? "motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-right-4 motion-safe:duration-200"
-                : "motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-left-4 motion-safe:duration-200",
+              animKey === 0
+                ? styles.contentEnter
+                : direction === "forward"
+                  ? styles.stepForward
+                  : styles.stepBackward,
             )}
           >
             {currentStep === 1 && <StepStudyBasics publicReleaseEnabled={publicReleaseEnabled} />}
@@ -376,9 +399,14 @@ export function ThesisUploadWizard({ mode = "supabase", publicReleaseEnabled = f
               />
             )}
           </div>
-        </main>
+        </div>
 
-        <div className="sticky bottom-0 z-30 border-t border-[var(--color-separator-mid)] bg-[var(--color-bg)]/90 backdrop-blur-md">
+        <div
+          className={cn(
+            "sticky bottom-0 z-30 border-t border-[var(--color-separator-mid)] bg-[var(--color-bg)]/90 backdrop-blur-md",
+            styles.footerEnter,
+          )}
+        >
           <div className="mx-auto flex max-w-[540px] items-center gap-3 px-4 py-3 sm:gap-4 sm:py-4">
             {currentStep < TOTAL_STEPS ? (
               <>
@@ -436,7 +464,7 @@ export function ThesisUploadWizard({ mode = "supabase", publicReleaseEnabled = f
               <>
                 <button
                   type="button"
-                  onClick={handleLogoClick}
+                  onClick={handleBackToHome}
                   className="flex h-10 items-center rounded-lg px-3 text-sm font-medium text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-surface-alt)] hover:text-[var(--color-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-brand-bright)]/30 focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--color-bg)]"
                 >
                   Back to Home
@@ -461,7 +489,10 @@ export function ThesisUploadWizard({ mode = "supabase", publicReleaseEnabled = f
       <ExitWarningDialog
         open={showExitWarning}
         onStay={() => setShowExitWarning(false)}
-        onLeave={() => router.push("/home")}
+        onLeave={() => {
+          setShowExitWarning(false);
+          router.push(pendingExitHref);
+        }}
       />
 
       <SubmitConfirmDialog
