@@ -1,6 +1,7 @@
 "use server";
 
 import { createClient } from "../supabase/server";
+import { truncateAbstractPreview } from "./abstract-preview";
 import {
   removeThesisFileFromStorage,
   removeTeaserThumbnailFromStaging,
@@ -119,7 +120,7 @@ export async function getOwnSubmissions(): Promise<ServiceResult<ThesisDetail[]>
       title: thesis.title,
       year: thesis.year,
       abstract: thesis.abstract ?? "",
-      abstract_preview: thesis.abstract?.substring(0, 400) || "",
+      abstract_preview: truncateAbstractPreview(thesis.abstract),
       department: thesis.department,
       research_area: thesis.research_area,
       project_progress: thesis.project_progress,

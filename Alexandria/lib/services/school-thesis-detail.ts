@@ -4,6 +4,7 @@ import { getThesisAccess } from "../auth/thesis-access";
 import type { ProjectProgress } from "../domain/progress-policy";
 import { getCurrentUser } from "./auth-service";
 import { err, makeError, ok } from "./result";
+import { truncateAbstractPreview } from "./abstract-preview";
 import { getSchoolTableIdentifier, isSchoolPublicReleaseEnabled } from "./school-postgres-config";
 import { getSchoolPool } from "./school-thesis-browse";
 import type {
@@ -165,7 +166,7 @@ export async function getSchoolThesisById(
       title: row.title,
       year: row.year,
       abstract: row.abstract ?? "",
-      abstract_preview: row.abstract?.substring(0, 400) ?? "",
+      abstract_preview: truncateAbstractPreview(row.abstract),
       department: row.department,
       study_type: row.study_type,
       project_progress: row.project_progress,

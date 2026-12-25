@@ -5,6 +5,7 @@ import { isResearchAreaId, RESEARCH_AREA_IDS } from "../domain/research-areas";
 import type { ProjectProgress } from "../domain/progress-policy";
 import { getThesisAccess } from "../auth/thesis-access";
 import { err, makeError, ok } from "./result";
+import { truncateAbstractPreview } from "./abstract-preview";
 import { getCurrentUser } from "./auth-service";
 import { isSchoolThesisBrowseEnabled, querySchoolTheses, querySchoolBrowseYears, type SchoolBrowseVisibilityScope } from "./school-thesis-browse";
 import { isSchoolPublicReleaseEnabled } from "./school-postgres-config";
@@ -122,7 +123,7 @@ function mapToThesisCard(row: ThesisCardQueryRow, publicReleaseEnabled = false):
     id: row.id,
     title: row.title,
     year: row.year,
-    abstract_preview: row.abstract?.substring(0, 400) ?? "",
+    abstract_preview: truncateAbstractPreview(row.abstract),
     research_area: row.research_area ?? null,
     department: row.department,
     study_type: row.study_type,
@@ -377,7 +378,7 @@ export async function getThesisById(
       title: data.title,
       year: data.year,
       abstract: data.abstract ?? "",
-      abstract_preview: data.abstract?.substring(0, 400) ?? "",
+      abstract_preview: truncateAbstractPreview(data.abstract),
       department: data.department,
       study_type: data.study_type,
       project_progress: data.project_progress as ProjectProgress,
