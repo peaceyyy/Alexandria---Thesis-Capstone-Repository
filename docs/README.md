@@ -31,6 +31,7 @@ Plans are kept in one flat directory. Each plan states what remains to be done o
 | Develop locally against staging         | [Local frontend over an SSH tunnel](guides/local-frontend-ssh-tunnel-backend.md) |
 | Manage staging deployment               | [DCISM staging deployment runbook](guides/dcism-staging-deployment-runbook.md)   |
 | Manage production cutover               | [DCISM production cutover runbook](guides/dcism-production-cutover-runbook.md)   |
+| Pull, rebuild, and restart quickly      | [DCISM quick deploy and restart runbook](guides/dcism-quick-restart-runbook.md)  |
 | Migrate records and PDFs between DBs    | [DCISM record and PDF migration runbook](guides/dcism-record-migration-runbook.md) |
 | Verify repository access after approval | [Repository access verification](guides/repository-access-verification.md)       |
 | Inspect database changes and checks     | [SQL ledger](sql/README.md)                                                      |
