@@ -167,8 +167,6 @@ export function FilterBar({ className }: FilterBarProps) {
           Clear all
         </button>
       )}
-      {/* Screen-reader-only announcement; the result-region overlay is the visible signal */}
-      <span aria-live="polite" className="sr-only">{isPending ? "Updating results…" : ""}</span>
     </div>
   );
 }
