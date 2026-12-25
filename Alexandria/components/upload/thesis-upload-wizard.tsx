@@ -6,11 +6,20 @@ import { useForm, FormProvider } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ArrowLeft, ChevronLeft, ChevronRight } from "lucide-react";
 
-import { formSchema, createThesisFormSchema, getFieldStepMap, type FormValues, STEPS } from "@/lib/upload/schema";
+import {
+  formSchema,
+  createThesisFormSchema,
+  getFieldStepMap,
+  type FormValues,
+  STEPS,
+} from "@/lib/upload/schema";
 import { serializeResearchAreaIds } from "@/lib/domain/research-areas";
 import { submitThesis } from "@/lib/services/submission-service";
 import { submitSchoolThesis } from "@/lib/services/school-submission-service";
-import { validateTeaserThumbnail, validateThesisPdf } from "@/lib/upload/file-validation";
+import {
+  validateTeaserThumbnail,
+  validateThesisPdf,
+} from "@/lib/upload/file-validation";
 
 import { useWorkspaceNavigationGuard } from "@/components/layout/workspace-shell";
 import { Stepper } from "@/app/upload/_components/stepper";
@@ -37,7 +46,11 @@ type ThesisUploadWizardProps = {
 };
 
 /** Shared 7-step submission wizard supporting both Supabase and DCISM school uploads. */
-export function ThesisUploadWizard({ mode = "supabase", publicReleaseEnabled = false, autoAcceptSubmission = false }: ThesisUploadWizardProps) {
+export function ThesisUploadWizard({
+  mode = "supabase",
+  publicReleaseEnabled = false,
+  autoAcceptSubmission = false,
+}: ThesisUploadWizardProps) {
   const router = useRouter();
   const isSchoolMode = mode === "school";
   const showTeaser = !isSchoolMode;
@@ -63,7 +76,9 @@ export function ThesisUploadWizard({ mode = "supabase", publicReleaseEnabled = f
   const attemptRequestIdRef = useRef<string | null>(null);
 
   const methods = useForm<FormValues>({
-    resolver: zodResolver(publicReleaseEnabled ? createThesisFormSchema(true) : formSchema),
+    resolver: zodResolver(
+      publicReleaseEnabled ? createThesisFormSchema(true) : formSchema,
+    ),
     mode: "onChange",
     defaultValues: {
       title: "",
@@ -113,13 +128,15 @@ export function ThesisUploadWizard({ mode = "supabase", publicReleaseEnabled = f
     (step: number) => step !== 6 || !isPdfRequired || Boolean(selectedFile),
     [isPdfRequired, selectedFile],
   );
-  const { completedSteps, markStepIncomplete, validateStep } = useStepCompletion({
-    methods,
-    fieldStepMap,
-    isSupplementalStepComplete,
-  });
+  const { completedSteps, markStepIncomplete, validateStep } =
+    useStepCompletion({
+      methods,
+      fieldStepMap,
+      isSupplementalStepComplete,
+    });
 
-  const hasUnsavedChanges = isDirty || Boolean(selectedFile) || Boolean(selectedTeaser);
+  const hasUnsavedChanges =
+    isDirty || Boolean(selectedFile) || Boolean(selectedTeaser);
 
   useEffect(() => {
     function handleBeforeUnload(e: BeforeUnloadEvent) {
@@ -137,7 +154,10 @@ export function ThesisUploadWizard({ mode = "supabase", publicReleaseEnabled = f
     setShowExitWarning(true);
   }, []);
 
-  useWorkspaceNavigationGuard(hasUnsavedChanges && !isSubmitting, handleBlockedNavigation);
+  useWorkspaceNavigationGuard(
+    hasUnsavedChanges && !isSubmitting,
+    handleBlockedNavigation,
+  );
 
   const goToStep = useCallback(
     (step: number) => {
@@ -146,7 +166,10 @@ export function ThesisUploadWizard({ mode = "supabase", publicReleaseEnabled = f
       setCurrentStep(clamped);
       setAnimKey((k) => k + 1);
       const scrollContainer = document.getElementById("workspace-main-content");
-      if (scrollContainer && scrollContainer.scrollHeight > scrollContainer.clientHeight) {
+      if (
+        scrollContainer &&
+        scrollContainer.scrollHeight > scrollContainer.clientHeight
+      ) {
         scrollContainer.scrollTo({ top: 0, behavior: "smooth" });
       } else {
         window.scrollTo({ top: 0, behavior: "smooth" });
@@ -179,10 +202,13 @@ export function ThesisUploadWizard({ mode = "supabase", publicReleaseEnabled = f
       } else {
         if (currentStep === 6 && isPdfRequired && !selectedFile) {
           setFileError("Please attach a thesis PDF before continuing.");
-          setWizardStatus("Attach your thesis PDF before continuing to review.");
+          setWizardStatus(
+            "Attach your thesis PDF before continuing to review.",
+          );
           return;
         }
-        const stepLabel = STEPS[currentStep - 1]?.label ?? `Step ${currentStep}`;
+        const stepLabel =
+          STEPS[currentStep - 1]?.label ?? `Step ${currentStep}`;
         setWizardStatus(
           `${stepLabel} needs attention. Correct the highlighted fields before continuing.`,
         );
@@ -266,14 +292,23 @@ export function ThesisUploadWizard({ mode = "supabase", publicReleaseEnabled = f
         tags: data.tags,
         project_progress: data.project_progress,
         proposal_approved_on: data.proposal_approved_on,
-        ...(publicReleaseEnabled ? {
-          completed_on: isCompleted ? data.completed_on : "",
-          conference_presented_on: isCompleted && isThesis ? data.conference_presented_on : "",
-        } : {}),
+        ...(publicReleaseEnabled
+          ? {
+              completed_on: isCompleted ? data.completed_on : "",
+              conference_presented_on:
+                isCompleted && isThesis ? data.conference_presented_on : "",
+            }
+          : {}),
         publication_date: isCompleted ? data.publication_date : "",
         publication_link: isCompleted ? data.publication_link : "",
-        deployment_link: isCompleted && isCapstone ? data.deployment_link || undefined : undefined,
-        conference: isCompleted && (!publicReleaseEnabled || isThesis) ? data.conference : "",
+        deployment_link:
+          isCompleted && isCapstone
+            ? data.deployment_link || undefined
+            : undefined,
+        conference:
+          isCompleted && (!publicReleaseEnabled || isThesis)
+            ? data.conference
+            : "",
         recommendations: data.recommendations,
         lessons_learned: data.lessons_learned.join("\n"),
         study_type: data.type_of_study,
@@ -291,11 +326,16 @@ export function ThesisUploadWizard({ mode = "supabase", publicReleaseEnabled = f
 
         const result = await submitSchoolThesis(submissionPacket);
         if (result.error || !result.data) {
-          throw new Error(result.error?.message || "Failed to submit school thesis");
+          throw new Error(
+            result.error?.message || "Failed to submit school thesis",
+          );
         }
-        const successQuery = result.data.reviewStatus === "accepted"
-          ? "?accepted=1"
-          : result.data.reviewStatus === "for_review" ? "?submitted=1" : "";
+        const successQuery =
+          result.data.reviewStatus === "accepted"
+            ? "?accepted=1"
+            : result.data.reviewStatus === "for_review"
+              ? "?submitted=1"
+              : "";
         router.push(`/school/theses/${result.data.id}${successQuery}`);
         return;
       }
@@ -328,7 +368,10 @@ export function ThesisUploadWizard({ mode = "supabase", publicReleaseEnabled = f
 
   return (
     <FormProvider {...methods}>
-      <form onSubmit={handleFormSubmit} className="flex min-h-full flex-col bg-[var(--color-bg)]">
+      <form
+        onSubmit={handleFormSubmit}
+        className="flex min-h-full flex-col bg-[var(--color-bg)]"
+      >
         <p className="sr-only" role="status" aria-live="polite">
           {wizardStatus}
         </p>
@@ -345,10 +388,18 @@ export function ThesisUploadWizard({ mode = "supabase", publicReleaseEnabled = f
             className="absolute left-6 top-1/2 hidden h-9 -translate-y-1/2 items-center gap-2 rounded-full border border-[var(--color-separator-mid)] px-3 text-sm font-semibold text-[var(--color-text-muted)] transition-colors hover:border-[var(--color-brand-bright)]/35 hover:bg-[var(--color-text)]/5 hover:text-[var(--color-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-brand-bright)]/30 lg:inline-flex lg:left-10"
           >
             <ArrowLeft size={15} aria-hidden />
-            Back
+            Home
           </button>
           <Stepper
-            steps={publicReleaseEnabled ? STEPS.map((step) => step.id === 2 ? { ...step, label: "Presentation & Publication" } : step) : STEPS}
+            steps={
+              publicReleaseEnabled
+                ? STEPS.map((step) =>
+                    step.id === 2
+                      ? { ...step, label: "Presentation & Publication" }
+                      : step,
+                  )
+                : STEPS
+            }
             currentStep={currentStep}
             completedSteps={completedSteps}
             errorSteps={errorSteps}
@@ -368,8 +419,12 @@ export function ThesisUploadWizard({ mode = "supabase", publicReleaseEnabled = f
                   : styles.stepBackward,
             )}
           >
-            {currentStep === 1 && <StepStudyBasics publicReleaseEnabled={publicReleaseEnabled} />}
-            {currentStep === 2 && <StepPublication publicReleaseEnabled={publicReleaseEnabled} />}
+            {currentStep === 1 && (
+              <StepStudyBasics publicReleaseEnabled={publicReleaseEnabled} />
+            )}
+            {currentStep === 2 && (
+              <StepPublication publicReleaseEnabled={publicReleaseEnabled} />
+            )}
             {currentStep === 3 && <StepPeople />}
             {currentStep === 4 && <StepContent />}
             {currentStep === 5 && <StepInsights />}
@@ -464,10 +519,11 @@ export function ThesisUploadWizard({ mode = "supabase", publicReleaseEnabled = f
               <>
                 <button
                   type="button"
-                  onClick={handleBackToHome}
-                  className="flex h-10 items-center rounded-lg px-3 text-sm font-medium text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-surface-alt)] hover:text-[var(--color-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-brand-bright)]/30 focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--color-bg)]"
+                  onClick={() => goToStep(1)}
+                  className="flex h-10 items-center gap-1 rounded-lg px-3 text-sm font-medium text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-surface-alt)] hover:text-[var(--color-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-brand-bright)]/30 focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--color-bg)]"
                 >
-                  Back to Home
+                  <ChevronLeft size={14} aria-hidden />
+                  Back to Step 1
                 </button>
 
                 <div className="flex-1" />
@@ -497,7 +553,10 @@ export function ThesisUploadWizard({ mode = "supabase", publicReleaseEnabled = f
 
       <SubmitConfirmDialog
         open={showSubmitConfirm}
-        onCancel={() => { setShowSubmitConfirm(false); setSubmitError(null); }}
+        onCancel={() => {
+          setShowSubmitConfirm(false);
+          setSubmitError(null);
+        }}
         onConfirm={handleConfirmSubmit}
         isSubmitting={isSubmitting}
         error={submitError}

@@ -31,7 +31,12 @@ export function SubmitConfirmDialog({
   publicReleaseEnabled = false,
 }: SubmitConfirmDialogProps) {
   return (
-    <Dialog open={open} onOpenChange={(isOpen) => { if (!isOpen && !isSubmitting) onCancel(); }}>
+    <Dialog
+      open={open}
+      onOpenChange={(isOpen) => {
+        if (!isOpen && !isSubmitting) onCancel();
+      }}
+    >
       <DialogContent
         showCloseButton={false}
         className="border-[var(--color-separator)] bg-[var(--color-surface)] text-[var(--color-text)] sm:max-w-sm"
@@ -44,7 +49,9 @@ export function SubmitConfirmDialog({
             </span>
           </div>
           <DialogTitle className="text-base font-semibold text-[var(--color-text)]">
-            {autoAcceptSubmission ? "Submit and approve this study?" : "Submit this thesis?"}
+            {autoAcceptSubmission
+              ? "Submit and approve this study?"
+              : "Submit this thesis?"}
           </DialogTitle>
           <DialogDescription className="text-[var(--color-text-muted)]">
             {autoAcceptSubmission
@@ -58,8 +65,14 @@ export function SubmitConfirmDialog({
         {/* Submission error */}
         {error && (
           <div className="flex items-start gap-2 rounded-lg border border-[var(--color-danger)]/20 bg-[var(--color-danger)]/5 px-3 py-2.5">
-            <AlertCircle size={13} className="mt-0.5 flex-shrink-0 text-[var(--color-danger)]" aria-hidden />
-            <p className="text-xs leading-relaxed text-[var(--color-danger)]">{error}</p>
+            <AlertCircle
+              size={13}
+              className="mt-0.5 flex-shrink-0 text-[var(--color-danger)]"
+              aria-hidden
+            />
+            <p className="text-xs leading-relaxed text-[var(--color-danger)]">
+              {error}
+            </p>
           </div>
         )}
 
@@ -74,7 +87,8 @@ export function SubmitConfirmDialog({
               <div className="h-full w-2/5 animate-pulse rounded-full bg-[var(--color-brand-bright)]" />
             </div>
             <p className="text-xs leading-relaxed text-[var(--color-text-muted)]">
-              Uploading your PDF and creating the thesis record. Keep this window open.
+              Uploading your PDF and creating the thesis record. Keep this
+              window open.
             </p>
           </div>
         )}
@@ -98,8 +112,10 @@ export function SubmitConfirmDialog({
                 <span className="h-3 w-3 animate-spin rounded-full border-2 border-white/30 border-t-white" />
                 Submitting…
               </span>
+            ) : autoAcceptSubmission ? (
+              "Submit & approve"
             ) : (
-              autoAcceptSubmission ? "Submit & approve" : "Submit Thesis"
+              "Submit Thesis for review"
             )}
           </Button>
         </DialogFooter>
