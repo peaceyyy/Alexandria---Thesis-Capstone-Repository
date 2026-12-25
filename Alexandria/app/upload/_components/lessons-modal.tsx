@@ -16,7 +16,14 @@ import {
   arrayMove,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { Edit3, GripVertical, Lightbulb, ListChecks, Plus, X } from "lucide-react";
+import {
+  Edit3,
+  GripVertical,
+  Lightbulb,
+  ListChecks,
+  Plus,
+  X,
+} from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -42,8 +49,14 @@ function LessonItem({
   onChange: (text: string) => void;
   onRemove: () => void;
 }) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
-    useSortable({ id });
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id });
 
   return (
     <div
@@ -53,13 +66,13 @@ function LessonItem({
         transition,
         opacity: isDragging ? 0.4 : 1,
       }}
-      className="group flex items-center gap-2 rounded-md border border-[var(--color-separator-mid)] bg-[var(--color-bg)] px-3 py-2.5"
+      className="group flex items-center gap-2 rounded-lg border border-[var(--color-separator-mid)] bg-[var(--color-bg)] px-3 py-2.5 transition-[border-color,box-shadow] focus-within:border-[color-mix(in_oklch,var(--color-brand-bright)_35%,transparent)] focus-within:ring-2 focus-within:ring-[color-mix(in_oklch,var(--color-brand-bright)_16%,transparent)]"
     >
       <button
         {...attributes}
         {...listeners}
         type="button"
-        className="flex-shrink-0 touch-none cursor-grab text-[var(--color-text-muted)] opacity-50 transition-colors hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none"
+        className="flex-shrink-0 touch-none cursor-grab rounded-sm text-[var(--color-text-muted)] opacity-50 transition-colors hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:shadow-none"
         aria-label="Drag to reorder"
         tabIndex={-1}
       >
@@ -72,7 +85,7 @@ function LessonItem({
           readOnly={readOnly}
           onChange={(event) => onChange(event.target.value)}
           aria-label="Lesson learned"
-          className="w-full bg-transparent text-sm leading-relaxed text-[var(--color-text)] outline-none"
+          className="w-full bg-transparent text-sm leading-relaxed text-[var(--color-text)] outline-none focus-visible:shadow-none"
         />
         <p className="mt-1 text-[10px] tabular-nums text-[var(--color-text-muted)]">
           {text.length} / {LESSON_MAX_LENGTH}
@@ -201,9 +214,14 @@ export function LessonsModal({
             </p>
             <ul className="space-y-1">
               {value.slice(0, 3).map((lesson, index) => (
-                <li key={index} className="flex items-start gap-2 text-sm text-[var(--color-text-muted)]">
+                <li
+                  key={index}
+                  className="flex items-start gap-2 text-sm text-[var(--color-text-muted)]"
+                >
                   <span className="mt-2 h-1 w-1 flex-shrink-0 rounded-full bg-[var(--color-brand-bright)]/40" />
-                  <span className="line-clamp-1 text-[var(--color-text)]">{lesson}</span>
+                  <span className="line-clamp-1 text-[var(--color-text)]">
+                    {lesson}
+                  </span>
                 </li>
               ))}
               {value.length > 3 && (
@@ -217,12 +235,18 @@ export function LessonsModal({
           <div className="flex items-center gap-2 text-[var(--color-placeholder)]">
             <Edit3 size={13} aria-hidden />
             <span className="text-sm">
-              {readOnly ? "No lessons learned" : "Click to add lessons learned…"}
+              {readOnly
+                ? "No lessons learned"
+                : "Click to add lessons learned…"}
             </span>
           </div>
         )}
         <span className="absolute right-3.5 top-3.5 opacity-0 transition-opacity group-hover:opacity-50 group-focus-visible:opacity-50">
-          <Edit3 size={13} className="text-[var(--color-text-muted)]" aria-hidden />
+          <Edit3
+            size={13}
+            className="text-[var(--color-text-muted)]"
+            aria-hidden
+          />
         </span>
       </button>
 
@@ -240,7 +264,11 @@ export function LessonsModal({
           <DialogHeader className="border-b border-[var(--color-separator)] px-5 py-4">
             <div className="flex items-center justify-between gap-4">
               <div className="flex items-center gap-2">
-                <ListChecks size={14} className="text-[var(--color-brand-bright)]" aria-hidden />
+                <ListChecks
+                  size={14}
+                  className="text-[var(--color-brand-bright)]"
+                  aria-hidden
+                />
                 <DialogTitle className="text-sm font-semibold text-[var(--color-text)]">
                   Lessons Learned
                 </DialogTitle>
@@ -274,9 +302,16 @@ export function LessonsModal({
               className="mt-0.5 flex-shrink-0 text-[var(--color-brand-bright)]"
               aria-hidden
             />
-            <p className="text-xs leading-relaxed text-[var(--color-text-muted)]">
-              One clear, actionable insight per entry. Keep it brief and under {LESSON_MAX_LENGTH} characters. Drag the handle to reorder.
-            </p>
+            <div className="space-y-2 text-xs leading-relaxed text-[var(--color-text-muted)]">
+              <p>
+                Less on the methodology and more on the execution—if you were to
+                do this all over again, what would you do differently?
+              </p>
+              <p>
+                One clear, actionable insight per entry. Keep it brief and under{" "}
+                {LESSON_MAX_LENGTH} characters. Drag the handle to reorder.
+              </p>
+            </div>
           </div>
 
           <div className="max-h-[50vh] flex-1 space-y-2 overflow-y-auto p-5">
@@ -307,8 +342,12 @@ export function LessonsModal({
             )}
 
             {!readOnly && (
-              <div className="flex items-center gap-2 rounded-lg border border-[var(--color-separator)] bg-[var(--color-bg)] px-3 py-2 transition-colors focus-within:border-[var(--color-brand-bright)]/30">
-                <Plus size={12} className="flex-shrink-0 text-[var(--color-text-muted)] opacity-50" aria-hidden />
+              <div className="flex items-center gap-2.5 rounded-lg border border-[var(--color-separator-mid)] bg-[var(--color-bg)] px-3.5 py-2.5 transition-[border-color,box-shadow] focus-within:border-[color-mix(in_oklch,var(--color-brand-bright)_35%,transparent)] focus-within:ring-2 focus-within:ring-[color-mix(in_oklch,var(--color-brand-bright)_16%,transparent)]">
+                <Plus
+                  size={13}
+                  className="flex-shrink-0 text-[var(--color-text-muted)]"
+                  aria-hidden
+                />
                 <input
                   ref={inputRef}
                   autoFocus
@@ -318,7 +357,7 @@ export function LessonsModal({
                   onKeyDown={handleInputKeyDown}
                   placeholder="Type a lesson and press Enter to add…"
                   maxLength={LESSON_MAX_LENGTH}
-                  className="flex-1 bg-transparent text-sm text-[var(--color-text)] outline-none placeholder-[var(--color-placeholder)]"
+                  className="flex-1 bg-transparent text-sm text-[var(--color-text)] outline-none placeholder-[var(--color-placeholder)] focus-visible:shadow-none"
                 />
                 <span className="text-[10px] tabular-nums text-[var(--color-text-muted)]">
                   {input.length} / {LESSON_MAX_LENGTH}
@@ -352,7 +391,9 @@ export function LessonsModal({
               disabled={!readOnly && entries.length === 0}
               className="bg-[var(--color-brand)] text-white hover:bg-[var(--color-brand-bright)]"
             >
-              {readOnly ? "Done" : `Save${entries.length > 0 ? ` (${entries.length})` : ""}`}
+              {readOnly
+                ? "Done"
+                : `Save${entries.length > 0 ? ` (${entries.length})` : ""}`}
             </Button>
           </DialogFooter>
         </DialogContent>

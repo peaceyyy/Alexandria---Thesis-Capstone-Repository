@@ -97,7 +97,7 @@ export function TagInput({
           placeholder={value.length === 0 ? placeholder : ""}
           aria-invalid={Boolean(error)}
           aria-describedby={error ? errorId : undefined}
-          className="min-w-[140px] flex-1 bg-transparent text-sm text-[var(--color-text)] placeholder-[var(--color-placeholder)] outline-none focus:outline-none"
+          className="min-w-[140px] flex-1 bg-transparent text-sm text-[var(--color-text)] placeholder-[var(--color-placeholder)] outline-none focus:outline-none focus-visible:shadow-none"
         />
       </div>
 

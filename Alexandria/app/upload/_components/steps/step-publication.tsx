@@ -31,7 +31,7 @@ export function StepPublication({
       }
       description={
         publicReleaseEnabled
-          ? "Optional evidence for staff to review when considering this completed study for public access."
+          ? "Moderators will verify the provided information when considering this completed study for public access."
           : projectProgress === "completed"
             ? "Completed work needs its public presentation or publication details before staff can approve it."
             : "Publication details are added when this Thesis 1-passed work is completed."

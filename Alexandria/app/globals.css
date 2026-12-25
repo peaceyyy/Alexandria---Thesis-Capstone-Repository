@@ -323,12 +323,6 @@ select {
   -webkit-tap-highlight-color: transparent;
 }
 
-:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 2px
-    color-mix(in oklch, var(--color-brand-bright) 25%, transparent);
-}
-
 .dark {
   --background: oklch(0.145 0 0);
   --foreground: oklch(0.985 0 0);
@@ -426,6 +420,11 @@ select {
 @layer base {
   * {
     @apply border-border outline-ring/50;
+  }
+  :focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 2px
+      color-mix(in oklch, var(--color-brand-bright) 25%, transparent);
   }
   body {
     @apply bg-background text-foreground;

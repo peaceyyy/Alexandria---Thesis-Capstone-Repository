@@ -37,10 +37,10 @@ function PersonRow({
       <div className="flex-1 space-y-1">
         <div
           className={cn(
-            "flex items-center gap-2 rounded-lg border bg-[var(--color-surface-alt)] px-3 outline-none transition-colors",
+            "flex items-center gap-2 rounded-lg border bg-[var(--color-surface-alt)] px-3 outline-none transition-[border-color,box-shadow,background-color]",
             error
-              ? "border-[var(--color-danger)]/50 focus-within:border-[var(--color-danger)]/80"
-              : "border-[var(--color-separator)] focus-within:border-[var(--color-brand-bright)]/40",
+              ? "border-[var(--color-danger)]/50 focus-within:border-[var(--color-danger)]/80 focus-within:ring-2 focus-within:ring-[var(--color-danger)]/15"
+              : "border-[var(--color-separator)] focus-within:border-[color-mix(in_oklch,var(--color-brand-bright)_35%,transparent)] focus-within:bg-[var(--color-surface)] focus-within:ring-2 focus-within:ring-[color-mix(in_oklch,var(--color-brand-bright)_16%,transparent)]",
           )}
         >
           <UserCircle size={13} className="flex-shrink-0 text-[var(--color-text-muted)] opacity-50" aria-hidden />
@@ -52,7 +52,7 @@ function PersonRow({
             onChange={(e) => onChangeName(e.target.value)}
             onKeyDown={onKeyDown}
             placeholder="Full name (e.g. Juan A. Dela Cruz)"
-            className="h-[40px] flex-1 bg-transparent text-sm text-[var(--color-text)] placeholder-[var(--color-placeholder)] outline-none"
+            className="h-[40px] flex-1 bg-transparent text-sm text-[var(--color-text)] placeholder-[var(--color-placeholder)] outline-none focus-visible:shadow-none"
           />
         </div>
         {error && (
