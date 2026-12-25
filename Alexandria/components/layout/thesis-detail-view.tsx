@@ -2,6 +2,7 @@ import { Download, ExternalLink } from "lucide-react";
 import type { ThesisDetail } from "@/lib/services/types";
 import DetailsSidebar from "@/components/layout/details-sidebar";
 import { RecommendationsPreview } from "@/components/layout/recommendations-preview";
+import { CiteApaButton } from "@/components/thesis/cite-apa-button";
 import { BackLink } from "@/components/ui/back-link";
 import { ResearchAreaChip } from "@/components/ui/research-area-chip";
 import { StudyProgressLabel } from "@/components/ui/study-progress-label";
@@ -62,11 +63,14 @@ export function ThesisDetailView({
             : ""
         }`}
       >
-          <BackLink
-            href={returnHref}
-            label="Back"
-            className="mb-6 h-9 rounded-full border border-[var(--color-separator-mid)] px-3 hover:border-[var(--color-brand-bright)]/35"
-          />
+          <div className="mb-6 flex items-center justify-between gap-3">
+            <BackLink
+              href={returnHref}
+              label="Back"
+              className="h-9 rounded-full border border-[var(--color-separator-mid)] px-3 hover:border-[var(--color-brand-bright)]/35"
+            />
+            <CiteApaButton thesis={thesis} />
+          </div>
 
           <div className="flex flex-wrap items-start gap-3">
             <h1 className="max-w-7xl text-2xl font-extrabold leading-tight text-[var(--color-text)]">
