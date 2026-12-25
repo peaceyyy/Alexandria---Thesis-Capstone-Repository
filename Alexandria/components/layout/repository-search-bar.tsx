@@ -60,7 +60,7 @@ function RepositorySearchForm({
   };
 
   return (
-    <form onSubmit={handleSubmit} className="flex w-full items-center gap-2 rounded-lg border border-[var(--color-separator)] bg-[var(--color-surface)] px-3 py-2 shadow-[0_1px_2px_rgba(0,0,0,0.04)] focus-within:border-[var(--color-brand)] focus-within:ring-1 focus-within:ring-[var(--color-brand)]">
+    <form onSubmit={handleSubmit} className="flex w-full items-center gap-2 rounded-lg border border-[var(--color-separator)] bg-[var(--color-surface)] px-3 py-2 shadow-[0_1px_2px_rgba(0,0,0,0.04)] focus-within:border-[var(--color-brand-bright)]/50 focus-within:ring-2 focus-within:ring-[var(--color-brand-bright)]/25">
       <Search size={18} className="text-[var(--color-text-muted)]" aria-hidden />
       <input
         type="search"
@@ -70,7 +70,7 @@ function RepositorySearchForm({
         value={query}
         onChange={(e) => setQuery(e.target.value)}
         placeholder={placeholder}
-        className="flex-1 bg-transparent px-2 py-1 text-[15px] text-[var(--color-text)] outline-none placeholder:text-[var(--color-text-muted)]"
+        className="flex-1 bg-transparent px-2 py-1 text-[15px] text-[var(--color-text)] outline-none focus-visible:shadow-none placeholder:text-[var(--color-text-muted)]"
       />
       {query && (
         <button

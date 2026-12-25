@@ -103,7 +103,7 @@ function ThesesBrowserInner({
   const [storedViewMode, setStoredViewMode] =
     useLocalStorageValue(VIEW_STORAGE_KEY);
   const viewMode: BrowseView =
-    storedViewMode === "compact" ? "compact" : "comfortable";
+    storedViewMode === "comfortable" ? "comfortable" : "compact";
 
   const clearAllFilters = () => {
     const nextParams = new URLSearchParams();
