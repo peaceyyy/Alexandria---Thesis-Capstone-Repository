@@ -68,12 +68,11 @@ export function VerifyEmailPanel({
   const emailLocalPart =
     atIndex >= 0 ? normalizedInitial.slice(0, atIndex) : normalizedInitial;
   const emailDomainPart = atIndex >= 0 ? normalizedInitial.slice(atIndex) : "";
-  const errorDetails =
-    ERROR_COPY[reason] ?? {
-      title: "Verification link could not be used",
-      description:
-        "This verification link is invalid or expired. Enter your @usc.edu.ph email below to receive a new link.",
-    };
+  const errorDetails = ERROR_COPY[reason] ?? {
+    title: "Verification link could not be used",
+    description:
+      "This verification link is invalid or expired. Enter your @usc.edu.ph email below to receive a new link.",
+  };
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -119,7 +118,9 @@ export function VerifyEmailPanel({
                 title={normalizedInitial}
                 className="inline-block max-w-full rounded-md border border-[var(--color-separator)] bg-[var(--color-bg)] px-2.5 py-1 text-[13px] font-semibold leading-snug text-[var(--color-text)]"
               >
-                <span className="[overflow-wrap:anywhere]">{emailLocalPart}</span>
+                <span className="[overflow-wrap:anywhere]">
+                  {emailLocalPart}
+                </span>
                 {emailDomainPart ? (
                   <>
                     <wbr />
@@ -131,7 +132,8 @@ export function VerifyEmailPanel({
             </div>
           ) : (
             <p className="mt-1.5 text-sm leading-relaxed text-[var(--color-text-muted)]">
-              Open the confirmation link sent to your @usc.edu.ph email to activate your account.
+              Open the confirmation link sent to your @usc.edu.ph email to
+              activate your account.
             </p>
           )}
         </div>
@@ -139,7 +141,10 @@ export function VerifyEmailPanel({
 
       {mode === "pending" ? (
         <ul className="mt-4 space-y-1.5 border-t border-[var(--color-separator)] pt-4 text-xs leading-relaxed text-[var(--color-text-muted)]">
-          <li>Check Spam or Promotions if the email does not arrive within a minute.</li>
+          <li>
+            Check Spam or Promotions if the email does not arrive within a
+            minute.
+          </li>
           <li>Verification links expire after 1 hour.</li>
         </ul>
       ) : null}
@@ -159,7 +164,7 @@ export function VerifyEmailPanel({
             autoComplete="email"
             autoCapitalize="none"
             spellCheck={false}
-            placeholder="name@usc.edu.ph"
+            placeholder="@usc.edu.ph"
             value={emailInput}
             onChange={(event) => {
               setEmailInput(event.target.value);

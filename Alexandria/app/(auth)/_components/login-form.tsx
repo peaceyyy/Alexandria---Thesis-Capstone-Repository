@@ -53,7 +53,9 @@ export function LoginForm({
 
     if (Object.keys(nextErrors).length > 0) {
       setErrors(nextErrors);
-      const firstInvalidId = nextErrors.email ? "login-email" : "login-password";
+      const firstInvalidId = nextErrors.email
+        ? "login-email"
+        : "login-password";
       document.getElementById(firstInvalidId)?.focus();
       return;
     }
@@ -130,7 +132,7 @@ export function LoginForm({
         autoComplete="email"
         autoCapitalize="none"
         spellCheck={false}
-        placeholder="name@usc.edu.ph"
+        placeholder="@usc.edu.ph"
         value={input.email}
         onChange={(event) => {
           const email = event.target.value;

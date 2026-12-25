@@ -16,7 +16,12 @@ import {
   normalizeEmail,
   validateRegistrationInput,
 } from "@/lib/auth/auth-validation";
-import { AuthField, AuthFieldWrapper, getAuthControlClassName, getAuthDescribedBy } from "./auth-field";
+import {
+  AuthField,
+  AuthFieldWrapper,
+  getAuthControlClassName,
+  getAuthDescribedBy,
+} from "./auth-field";
 import { AuthTabs } from "./auth-tabs";
 import { PasswordField } from "./password-field";
 import { PasswordStrength } from "./password-strength";
@@ -142,7 +147,7 @@ export function SignUpForm({
         autoComplete="email"
         autoCapitalize="none"
         spellCheck={false}
-        placeholder="name@usc.edu.ph"
+        placeholder="@usc.edu.ph"
         hint="For students currently enrolled as of this A.Y. and active faculty with an @usc.edu.ph inbox. Used to verify your affiliation and receive review updates."
         value={input.email}
         onChange={(event) => {
@@ -187,16 +192,28 @@ export function SignUpForm({
             }`,
           )}
         >
-          <option value="" className="bg-[var(--color-surface)] text-[var(--color-text)]">
+          <option
+            value=""
+            className="bg-[var(--color-surface)] text-[var(--color-text)]"
+          >
             Select your USC affiliation
           </option>
-          <option value="student" className="bg-[var(--color-surface)] text-[var(--color-text)]">
+          <option
+            value="student"
+            className="bg-[var(--color-surface)] text-[var(--color-text)]"
+          >
             Student
           </option>
-          <option value="professor" className="bg-[var(--color-surface)] text-[var(--color-text)]">
+          <option
+            value="professor"
+            className="bg-[var(--color-surface)] text-[var(--color-text)]"
+          >
             Professor / Faculty
           </option>
-          <option value="alumni" className="bg-[var(--color-surface)] text-[var(--color-text)]">
+          <option
+            value="alumni"
+            className="bg-[var(--color-surface)] text-[var(--color-text)]"
+          >
             Alumni
           </option>
         </select>
@@ -282,7 +299,8 @@ export function SignUpForm({
       </button>
 
       <p className="text-center text-xs leading-relaxed text-[var(--color-text-muted)]">
-        Can&apos;t sign in or don&apos;t have access to your USC email? Reach out to{" "}
+        Can&apos;t sign in or don&apos;t have access to your USC email? Reach
+        out to{" "}
         <a
           href="mailto:24103175@usc.edu.ph"
           className="font-semibold text-[var(--color-brand-text)] hover:underline"
