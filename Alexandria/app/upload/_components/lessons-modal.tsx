@@ -308,8 +308,8 @@ export function LessonsModal({
                 do this all over again, what would you do differently?
               </p>
               <p>
-                One clear, actionable insight per entry. Keep it brief and under{" "}
-                {LESSON_MAX_LENGTH} characters. Drag the handle to reorder.
+                One clear, actionable insight per entry. Drag the handle to
+                reorder.
               </p>
             </div>
           </div>
