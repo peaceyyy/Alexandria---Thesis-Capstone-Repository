@@ -63,19 +63,63 @@ export function ThesisDetailView({
             : ""
         }`}
       >
-          <div className="mb-6 flex items-center justify-between gap-3">
+          <div className="mb-6 flex items-center gap-3">
             <BackLink
               href={returnHref}
               label="Back"
-              className="h-9 rounded-full border border-[var(--color-separator-mid)] px-3 hover:border-[var(--color-brand-bright)]/35"
+              className="h-9 rounded-full border border-[var(--color-separator-mid)] px-3 text-xs font-semibold hover:border-[var(--color-brand-bright)]/35"
             />
-            <CiteApaButton thesis={thesis} />
           </div>
 
-          <div className="flex flex-wrap items-start gap-3">
-            <h1 className="max-w-7xl text-2xl font-extrabold leading-tight text-[var(--color-text)]">
-              {thesis.title}
-            </h1>
+          <h1 className="max-w-4xl text-2xl font-extrabold leading-tight tracking-tight text-[var(--color-text)]">
+            {thesis.title}
+          </h1>
+
+          <div className="mt-2 text-sm leading-6 text-[var(--color-text-muted)]">
+            {thesis.authors
+              .filter((author) => author.contribution_role === "author")
+              .map((author) => author.display_name)
+              .join(" • ")}{" "}
+            | {thesis.year}
+            {thesis.conference && ` | ${thesis.conference}`}
+          </div>
+          <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--color-text-muted)]">
+            <span className="inline-flex items-center gap-1.5 font-medium text-[var(--color-text)]">
+              <span
+                className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                  thesis.publicReleased || thesis.project_progress === "completed"
+                    ? "bg-[var(--color-success)]"
+                    : thesis.project_progress === "in_progress"
+                      ? "bg-[var(--color-chip-cyan-text)]"
+                      : "bg-[var(--color-text-muted)]"
+                }`}
+                aria-hidden="true"
+              />
+              <StudyProgressLabel progress={thesis.project_progress} publicReleased={thesis.publicReleased} showAccess={thesis.reviewStatus === "accepted"} />
+            </span>
+            {thesis.proposal_approved_on && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="tabular-nums">
+                  {thesis.study_type === "capstone" ? "Capstone 1 approved" : "Thesis 1 approved"} {thesis.proposal_approved_on}
+                </span>
+              </>
+            )}
+            {thesis.completed_on && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="tabular-nums">Final defense {thesis.completed_on}</span>
+              </>
+            )}
+            {thesis.conference_presented_on && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="tabular-nums">Conference presented {thesis.conference_presented_on}</span>
+              </>
+            )}
+          </div>
+
+          <div className="mt-4 flex flex-wrap items-center gap-2">
             {thesis.publication_link && (
               <a
                 href={
@@ -86,33 +130,13 @@ export function ThesisDetailView({
                 target="_blank"
                 rel="noopener noreferrer"
                 title="View original publication"
-                className="mt-0.5 inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[var(--color-separator-mid)] bg-[var(--color-surface-alt)] px-3 py-1.5 text-xs font-semibold text-[var(--color-text)] transition-colors hover:border-[var(--color-brand-bright)]/35 hover:bg-[var(--color-surface)]"
+                className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md border border-[var(--color-border-interactive)] bg-[var(--color-surface-alt)] px-3 text-xs font-semibold text-[var(--color-text)] transition-[color,background-color,border-color] duration-150 ease-[var(--ease-out)] motion-reduce:transition-none hover:border-[var(--color-brand-bright)]/45 hover:bg-[var(--color-surface)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color-mix(in_oklch,var(--color-brand-bright)_25%,transparent)]"
               >
-                View publication
                 <ExternalLink size={14} aria-hidden="true" />
+                View publication
               </a>
             )}
-          </div>
-
-          <div className="mt-2 text-sm text-[var(--color-text-muted)]">
-            {thesis.authors
-              .filter((author) => author.contribution_role === "author")
-              .map((author) => author.display_name)
-              .join(" • ")}{" "}
-            | {thesis.year}
-            {thesis.conference && ` | ${thesis.conference}`}
-          </div>
-          <div className="mt-3 flex flex-wrap gap-2 text-xs">
-            <span className="rounded-full border border-[var(--color-separator-mid)] bg-[var(--color-surface-alt)] px-2.5 py-1 font-semibold text-[var(--color-text-muted)]">
-              <StudyProgressLabel progress={thesis.project_progress} publicReleased={thesis.publicReleased} showAccess={thesis.reviewStatus === "accepted"} />
-            </span>
-            {thesis.proposal_approved_on && (
-              <span className="rounded-full border border-[var(--color-separator)] px-2.5 py-1 text-[var(--color-text-muted)]">
-                {thesis.study_type === "capstone" ? "Capstone 1 approved" : "Thesis 1 approved"} {thesis.proposal_approved_on}
-              </span>
-            )}
-            {thesis.completed_on && <span className="rounded-full border border-[var(--color-separator)] px-2.5 py-1 text-[var(--color-text-muted)]">Final defense {thesis.completed_on}</span>}
-            {thesis.conference_presented_on && <span className="rounded-full border border-[var(--color-separator)] px-2.5 py-1 text-[var(--color-text-muted)]">Conference presented {thesis.conference_presented_on}</span>}
+            <CiteApaButton thesis={thesis} />
           </div>
 
           {(thesis.teaser_thumbnail || (thesis.study_type === "capstone" && thesis.deployment_link)) && (
@@ -130,10 +154,10 @@ export function ThesisDetailView({
                   href={thesis.deployment_link}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex h-10 items-center justify-center gap-2 rounded-md bg-[var(--color-brand)] px-4 text-sm font-semibold text-white transition-colors hover:bg-[var(--color-brand-bright)]"
+                  className="inline-flex h-9 items-center justify-center gap-1.5 rounded-md bg-[var(--color-brand)] px-3 text-xs font-semibold text-white transition-colors hover:bg-[var(--color-brand-bright)]"
                 >
+                  <ExternalLink size={14} aria-hidden />
                   Open deployed system
-                  <ExternalLink size={15} aria-hidden />
                 </a>
               )}
             </section>
@@ -151,10 +175,10 @@ export function ThesisDetailView({
             </p>
           )}
           <div className="mt-6">
-            <h2 className="text-lg font-semibold text-[var(--color-text)]">
+            <h2 className="text-lg font-semibold leading-snug text-[var(--color-text)]">
               Abstract
             </h2>
-            <p className="mt-2 max-w-7xl text-sm leading-6 text-[var(--color-text-muted)]">
+            <p className="mt-2 max-w-[75ch] text-sm leading-6 text-[var(--color-text-muted)]">
               {thesis.abstract}
             </p>
           </div>
@@ -169,7 +193,7 @@ export function ThesisDetailView({
 
           {(researchAreas.length > 0 || thesis.tags.length > 0) && (
             <div className="mt-6">
-              <h2 className="text-lg font-semibold text-[var(--color-text)]">
+              <h2 className="text-lg font-semibold leading-snug text-[var(--color-text)]">
                 Research Area & Keywords
               </h2>
               <div className="mt-3 flex flex-wrap gap-2">
@@ -190,14 +214,14 @@ export function ThesisDetailView({
 
           <section className="mt-8">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 className="text-lg font-semibold text-[var(--color-text)]">
+              <h2 className="text-lg font-semibold leading-snug text-[var(--color-text)]">
                 Preview
               </h2>
               <div className="flex flex-wrap items-center gap-2">
                 {thesis.file_access.has_primary_file && thesis.file_access.download_path && (
                   <a
                     href={thesis.file_access.download_path}
-                    className="inline-flex items-center gap-1.5 rounded-md border border-[var(--color-separator-mid)] bg-[var(--color-surface-alt)] px-3 py-1.5 text-xs font-semibold text-[var(--color-text)] transition-colors hover:border-[var(--color-brand-bright)]/35 hover:bg-[var(--color-surface)]"
+                    className="inline-flex h-9 items-center gap-1.5 rounded-md border border-[var(--color-border-interactive)] bg-[var(--color-surface-alt)] px-3 text-xs font-semibold text-[var(--color-text)] transition-colors hover:border-[var(--color-brand-bright)]/45 hover:bg-[var(--color-surface)]"
                   >
                     <Download size={14} aria-hidden />
                     Download PDF
@@ -209,7 +233,7 @@ export function ThesisDetailView({
                     target="_blank"
                     rel="noopener noreferrer"
                     title="Open PDF in new tab"
-                    className="inline-flex items-center gap-1.5 rounded-md border border-[var(--color-separator-mid)] bg-[var(--color-surface-alt)] px-3 py-1.5 text-xs font-semibold text-[var(--color-text)] transition-colors hover:border-[var(--color-brand-bright)]/35 hover:bg-[var(--color-surface)]"
+                    className="inline-flex h-9 items-center gap-1.5 rounded-md border border-[var(--color-border-interactive)] bg-[var(--color-surface-alt)] px-3 text-xs font-semibold text-[var(--color-text)] transition-colors hover:border-[var(--color-brand-bright)]/45 hover:bg-[var(--color-surface)]"
                   >
                     <ExternalLink size={14} aria-hidden />
                     Open PDF

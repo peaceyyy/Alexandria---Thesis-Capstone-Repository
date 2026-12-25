@@ -30,7 +30,7 @@ export function RecommendationsPreview({
     <div className="max-w-7xl">
       <Dialog>
         <div className="flex items-center gap-2">
-          <h2 className="text-lg font-semibold text-[var(--color-text)]">
+          <h2 className="text-lg font-semibold leading-snug text-[var(--color-text)]">
             Recommendations
           </h2>
           <DialogTrigger

@@ -86,7 +86,7 @@ export function CiteApaButton({ thesis }: CiteApaButtonProps) {
     : "Copy an APA 7th edition citation to your clipboard";
 
   return (
-    <ActionTooltip label={tooltipText} side="bottom" align="end">
+    <ActionTooltip label={tooltipText} side="bottom" align="start">
       <button
         type="button"
         onClick={handleCopy}
@@ -97,8 +97,8 @@ export function CiteApaButton({ thesis }: CiteApaButtonProps) {
         }
         className={
           copied
-            ? "inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3 text-xs font-medium text-[var(--color-chip-green-text)] transition-[color,background-color] duration-150 ease-[var(--ease-out)] motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color-mix(in_oklch,var(--color-brand-bright)_25%,transparent)]"
-            : "inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3 text-xs font-medium text-[var(--color-text-muted)] transition-[color,background-color] duration-150 ease-[var(--ease-out)] motion-reduce:transition-none hover:bg-[var(--color-surface-alt)] hover:text-[var(--color-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color-mix(in_oklch,var(--color-brand-bright)_25%,transparent)]"
+            ? "inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-[var(--color-chip-green-bd)] bg-[var(--color-chip-green-bg)] px-3 text-xs font-semibold text-[var(--color-chip-green-text)] transition-[color,background-color,border-color] duration-150 ease-[var(--ease-out)] motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color-mix(in_oklch,var(--color-brand-bright)_25%,transparent)]"
+            : "inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-[var(--color-border-interactive)] bg-[var(--color-surface-alt)] px-3 text-xs font-semibold text-[var(--color-text)] transition-[color,background-color,border-color] duration-150 ease-[var(--ease-out)] motion-reduce:transition-none hover:border-[var(--color-brand-bright)]/45 hover:bg-[var(--color-surface)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color-mix(in_oklch,var(--color-brand-bright)_25%,transparent)]"
         }
       >
         {copied ? (
