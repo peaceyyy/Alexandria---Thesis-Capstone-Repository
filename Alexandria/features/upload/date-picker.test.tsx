@@ -95,4 +95,56 @@ describe("DatePicker", () => {
       expect(label).toHaveClass("flex", "items-center", "text-[var(--color-text)]");
     }
   });
+
+  it("keeps a fixed 6-week grid height across 4-, 5-, and 6-week months so the popover does not flip sides", async () => {
+    const user = userEvent.setup();
+
+    render(
+      <DatePicker
+        label="proposal approval date"
+        value=""
+        max="2026-10-31"
+        onChange={vi.fn()}
+      />,
+    );
+
+    await user.click(
+      screen.getByRole("button", { name: /select proposal approval date/i }),
+    );
+
+    const dialog = screen.getByRole("dialog", { name: "Proposal approval date" });
+    const prevButton = within(dialog).getByRole("button", {
+      name: /go to the previous month/i,
+    });
+
+    const expectSixFixedWeeks = () => {
+      const weeks = dialog.querySelectorAll(".rdp-week");
+      expect(weeks).toHaveLength(6);
+      for (const week of weeks) {
+        expect(week).toHaveClass("min-h-(--cell-size)");
+      }
+    };
+
+    // October 2026 (5-week month)
+    expectSixFixedWeeks();
+
+    // September 2026 (5-week month)
+    await user.click(prevButton);
+    expectSixFixedWeeks();
+
+    // August 2026 (6-week month)
+    await user.click(prevButton);
+    expectSixFixedWeeks();
+
+    // July 2026 (5-week month)
+    await user.click(prevButton);
+    expectSixFixedWeeks();
+
+    // February 2026 (4-week month)
+    const monthSelect = within(dialog).getByRole("combobox", {
+      name: /choose the month/i,
+    });
+    await user.selectOptions(monthSelect, "1");
+    expectSixFixedWeeks();
+  });
 });

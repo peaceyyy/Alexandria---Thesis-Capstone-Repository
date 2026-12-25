@@ -139,6 +139,7 @@ export function DatePicker({
               disabled={[{ before: minDate }, { after: maxDate }]}
               captionLayout="dropdown"
               navLayout="after"
+              fixedWeeks
               showOutsideDays={false}
               autoFocus
               className="bg-transparent p-1"

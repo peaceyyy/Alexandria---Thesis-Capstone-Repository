@@ -116,7 +116,11 @@ function Calendar({
           defaultClassNames.weekday,
           classNames?.weekday
         ),
-        week: cn("mt-1 flex w-full", defaultClassNames.week, classNames?.week),
+        week: cn(
+          "mt-1 flex min-h-(--cell-size) w-full",
+          defaultClassNames.week,
+          classNames?.week
+        ),
         week_number_header: cn(
           "w-(--cell-size) select-none",
           defaultClassNames.week_number_header,
