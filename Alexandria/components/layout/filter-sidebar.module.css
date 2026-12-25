@@ -532,7 +532,7 @@
 }
 
 .ctaLabel,
-.ctaButton > span:not(.ctaIconSlot) {
+.ctaButton > span:not(.ctaIconSlot):not(.navPendingIndicator) {
   overflow: hidden;
   white-space: nowrap;
   opacity: 1;
@@ -543,7 +543,7 @@
 }
 
 .collapsed .ctaLabel,
-.collapsed .ctaButton > span:not(.ctaIconSlot) {
+.collapsed .ctaButton > span:not(.ctaIconSlot):not(.navPendingIndicator) {
   opacity: 0;
   transform: translateX(-4px);
   pointer-events: none;
@@ -760,7 +760,7 @@
   .workspaceNavLabel,
   .revisionBadge,
   .ctaLabel,
-  .ctaButton > span:not(.ctaIconSlot),
+  .ctaButton > span:not(.ctaIconSlot):not(.navPendingIndicator),
   .accountName,
   .comingLater {
     transform: none;
