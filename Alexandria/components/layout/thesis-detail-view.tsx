@@ -71,7 +71,7 @@ export function ThesisDetailView({
             />
           </div>
 
-          <h1 className="max-w-4xl text-2xl font-extrabold leading-tight tracking-tight text-[var(--color-text)]">
+          <h1 className="max-w-7xl text-2xl font-extrabold leading-tight tracking-tight text-[var(--color-text)]">
             {thesis.title}
           </h1>
 
@@ -178,7 +178,7 @@ export function ThesisDetailView({
             <h2 className="text-lg font-semibold leading-snug text-[var(--color-text)]">
               Abstract
             </h2>
-            <p className="mt-2 max-w-[75ch] text-sm leading-6 text-[var(--color-text-muted)]">
+            <p className="mt-2 max-w-7xl text-sm leading-6 text-[var(--color-text-muted)]">
               {thesis.abstract}
             </p>
           </div>
