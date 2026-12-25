@@ -290,7 +290,7 @@ function ThesesBrowserInner({
                   role="group"
                   aria-label="Result density"
                 >
-                  {(["comfortable", "compact"] as const).map((mode) => {
+                  {(["compact", "comfortable"] as const).map((mode) => {
                     const active = viewMode === mode;
                     const label =
                       mode === "comfortable"
@@ -458,8 +458,8 @@ function ThesesBrowserInner({
                     const remainingTags = item.tags.length - visibleTags.length;
                     const tags = (
                       <div
-                        className={`flex flex-nowrap items-center gap-2 overflow-hidden ${
-                          viewMode === "compact" ? "mt-3" : "mt-auto pt-4"
+                        className={`flex min-w-0 flex-nowrap items-center gap-2 overflow-hidden ${
+                          viewMode === "compact" ? "" : "mt-auto pt-4"
                         }`}
                       >
                         {researchAreas[0] && (
@@ -611,10 +611,13 @@ function ThesesBrowserInner({
                         </article>
                       ) : (
                         <article className="group px-3 py-4 transition-colors duration-150 ease-[var(--ease-out)] motion-reduce:transition-none hover:bg-[var(--color-text)]/[0.025]">
-                          <div className="flex items-start gap-3">
-                            <div className="min-w-0 flex-1">
-                              <div className="flex items-start justify-between gap-2">
-                                {byline}
+                          <div className="min-w-0">
+                            {/* Row 1: Primary title anchor + right-aligned year / workflow status */}
+                            <div className="flex items-start justify-between gap-4">
+                              <h2 className="min-w-0 line-clamp-2 text-[15px] font-bold leading-snug text-[var(--color-text)] sm:text-[16px]">
+                                {item.title}
+                              </h2>
+                              <div className="flex shrink-0 items-center gap-2 pt-0.5">
                                 {workflowStatus && (
                                   <WorkflowStatus
                                     status={workflowStatus}
@@ -625,13 +628,60 @@ function ThesesBrowserInner({
                                     }
                                   />
                                 )}
+                                <span className="text-[12px] font-semibold tabular-nums text-[var(--color-text-muted)]">
+                                  {item.year}
+                                </span>
                               </div>
+                            </div>
 
-                              <h2 className="mt-1.5 line-clamp-2 text-[15px] font-extrabold leading-snug text-[var(--color-text)]">
-                                {item.title}
-                              </h2>
+                            {/* Row 2: Quiet attribution line (authors emphasized, adviser dimmed) */}
+                            {(studentAuthorText || adviserText) && (
+                              <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] text-[var(--color-text-muted)]">
+                                {studentAuthorText && (
+                                  <span
+                                    className="min-w-0 truncate font-medium text-[var(--color-text)]/85"
+                                    title={studentAuthorText}
+                                  >
+                                    {studentAuthorText}
+                                  </span>
+                                )}
+                                {studentAuthorText && adviserText && (
+                                  <span
+                                    className="hidden h-3 w-px shrink-0 bg-[var(--color-separator-mid)] sm:inline-block"
+                                    aria-hidden
+                                  />
+                                )}
+                                {adviserText && (
+                                  <span
+                                    className="min-w-0 truncate text-[var(--color-text-muted)]"
+                                    title={`${adviserLabel} ${adviserText}`}
+                                  >
+                                    {adviserLabel} {adviserText}
+                                  </span>
+                                )}
+                              </div>
+                            )}
+
+                            {/* Row 3: Abstract snippet (uninterrupted after title/attribution) */}
+                            <p className="mt-2 line-clamp-2 max-w-[92ch] text-[13px] leading-relaxed text-[var(--color-text-muted)]">
+                              {item.abstract_preview}
+                            </p>
+
+                            {isMySubmissions &&
+                            item.reviewStatus === "flagged" &&
+                            item.flaggedCommentCount ? (
+                              <p className="mt-2 text-[11px] font-medium text-[var(--color-danger)]">
+                                {item.flaggedCommentCount} feedback item
+                                {item.flaggedCommentCount === 1 ? "" : "s"}{" "}
+                                need revision
+                              </p>
+                            ) : null}
+
+                            {/* Row 4: Taxonomy chips left, quiet study status/access right */}
+                            <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                              {tags}
                               {item.publicReleased !== undefined && (
-                                <div className="mt-1 text-xs font-semibold">
+                                <div className="shrink-0 text-[11px] font-medium text-[var(--color-text-muted)]">
                                   <StudyProgressLabel
                                     progress={item.project_progress}
                                     publicReleased={item.publicReleased}
@@ -642,22 +692,6 @@ function ThesesBrowserInner({
                                   />
                                 </div>
                               )}
-
-                              <p className="mt-1.5 line-clamp-2 text-[13px] leading-relaxed text-[var(--color-text-muted)]">
-                                {item.abstract_preview}
-                              </p>
-
-                              {isMySubmissions &&
-                              item.reviewStatus === "flagged" &&
-                              item.flaggedCommentCount ? (
-                                <p className="mt-2 text-[11px] font-medium text-[var(--color-danger)]">
-                                  {item.flaggedCommentCount} feedback item
-                                  {item.flaggedCommentCount === 1 ? "" : "s"}{" "}
-                                  need revision
-                                </p>
-                              ) : null}
-
-                              {tags}
                             </div>
                           </div>
                         </article>
