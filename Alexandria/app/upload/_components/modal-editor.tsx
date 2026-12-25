@@ -11,6 +11,10 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import {
+  FormattedTextEditor,
+  type FormattedTextMode,
+} from "@/components/editor/formatted-text-editor";
 import { cn } from "@/lib/utils";
 
 interface ModalEditorProps {
@@ -21,6 +25,8 @@ interface ModalEditorProps {
   minLength?: number;
   hint?: string;
   error?: string;
+  formatMode?: FormattedTextMode;
+  addItemLabel?: string;
 }
 
 /**
@@ -36,12 +42,16 @@ export function ModalEditor({
   minLength,
   hint,
   error,
+  formatMode = "prose",
+  addItemLabel,
 }: ModalEditorProps) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(value);
+  const [sessionKey, setSessionKey] = useState(0);
 
   function handleOpen() {
     setDraft(value);
+    setSessionKey((prev) => prev + 1);
     setOpen(true);
   }
 
@@ -81,7 +91,7 @@ export function ModalEditor({
               {wordCount} words ·{" "}
               <span className="text-[var(--color-brand-bright)]">click to edit</span>
             </p>
-            <p className="line-clamp-3 text-sm leading-relaxed text-[var(--color-text)]">
+            <p className="line-clamp-3 whitespace-pre-wrap text-sm leading-relaxed text-[var(--color-text)]">
               {value}
             </p>
           </div>
@@ -149,15 +159,18 @@ export function ModalEditor({
             </div>
           )}
 
-          <div className="max-h-[60vh] overflow-y-auto px-5 py-4">
-            <textarea
-              autoFocus
+          <div className="max-h-[65vh] overflow-y-auto px-5 py-4">
+            <FormattedTextEditor
+              key={sessionKey}
               value={draft}
-              onChange={(event) => setDraft(event.target.value)}
+              onChange={setDraft}
+              formatMode={formatMode}
+              addItemLabel={addItemLabel}
               placeholder={placeholder}
-              rows={16}
-              aria-invalid={Boolean(error)}
-              className="min-h-72 w-full resize-y rounded-lg border border-[var(--color-separator-mid)] bg-[var(--color-surface-alt)] px-4 py-3 text-[15px] leading-7 text-[var(--color-text)] outline-none transition-[border-color,box-shadow,background-color] duration-150 placeholder-[var(--color-placeholder)] focus:border-[var(--color-brand)]/60 focus:bg-[var(--color-surface)] focus:ring-2 focus:ring-[var(--color-brand-bright)]/20 motion-reduce:transition-none"
+              rows={11}
+              autoFocus
+              ariaLabel={label}
+              ariaInvalid={Boolean(error)}
             />
           </div>
 

@@ -9,6 +9,10 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Maximize2 } from "lucide-react";
+import {
+  hasBulletFormat,
+  parseStoredBullets,
+} from "@/lib/text/format-pasted-text";
 
 type RecommendationsPreviewProps = {
   recommendations: string;
@@ -17,6 +21,11 @@ type RecommendationsPreviewProps = {
 export function RecommendationsPreview({
   recommendations,
 }: RecommendationsPreviewProps) {
+  const isBulletList = hasBulletFormat(recommendations);
+  const bulletItems = isBulletList ? parseStoredBullets(recommendations) : [];
+  const previewBullets = bulletItems.slice(0, 3);
+  const hiddenCount = Math.max(0, bulletItems.length - previewBullets.length);
+
   return (
     <div className="max-w-7xl">
       <Dialog>
@@ -34,9 +43,26 @@ export function RecommendationsPreview({
         </div>
 
         <div className="mt-2">
-          <p className="line-clamp-3 whitespace-pre-wrap text-sm leading-6 text-[var(--color-text-muted)]">
-            {recommendations}
-          </p>
+          {isBulletList ? (
+            <>
+              <ul className="list-disc space-y-1 pl-5 text-sm leading-6 text-[var(--color-text-muted)]">
+                {previewBullets.map((item, index) => (
+                  <li key={index} className="line-clamp-1">
+                    {item}
+                  </li>
+                ))}
+              </ul>
+              {hiddenCount > 0 && (
+                <p className="mt-1 pl-5 text-xs text-[var(--color-text-muted)]">
+                  +{hiddenCount} more — open full recommendations to view all
+                </p>
+              )}
+            </>
+          ) : (
+            <p className="line-clamp-3 whitespace-pre-wrap text-sm leading-6 text-[var(--color-text-muted)]">
+              {recommendations}
+            </p>
+          )}
         </div>
 
         <DialogContent className="max-h-[82vh] max-w-3xl border border-[var(--color-separator)] bg-[var(--color-surface)] text-[var(--color-text)] sm:max-w-3xl">
@@ -50,9 +76,17 @@ export function RecommendationsPreview({
           </DialogHeader>
 
           <div className="max-h-[calc(82vh-6rem)] overflow-y-auto pr-2">
-            <p className="whitespace-pre-wrap text-sm leading-6 text-[var(--color-text-muted)]">
-              {recommendations}
-            </p>
+            {isBulletList ? (
+              <ul className="list-disc space-y-2 pl-5 text-sm leading-6 text-[var(--color-text-muted)]">
+                {bulletItems.map((item, index) => (
+                  <li key={index}>{item}</li>
+                ))}
+              </ul>
+            ) : (
+              <p className="whitespace-pre-wrap text-sm leading-6 text-[var(--color-text-muted)]">
+                {recommendations}
+              </p>
+            )}
           </div>
         </DialogContent>
       </Dialog>

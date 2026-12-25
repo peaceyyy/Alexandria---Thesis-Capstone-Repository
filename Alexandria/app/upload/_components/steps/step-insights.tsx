@@ -30,13 +30,15 @@ export function StepInsights() {
         <ModalEditor
           label="Recommendations"
           value={recommendations}
+          formatMode="list"
+          addItemLabel="Add recommendation"
           onChange={(val) =>
             setValue("recommendations", val, {
               shouldDirty: true,
               shouldValidate: true,
             })
           }
-          placeholder="Write your recommendations here. Consider: what future work can be done? What are the limitations of this study? What would you improve?"
+          placeholder="Write your recommendations here. Consider: What future work can be done? What are the limitations of this study? What could be improved methodologically?"
           minLength={10}
           hint="Describe gaps in the research, suggested future directions, and study limitations. Most people copy-paste this from their paper."
           error={errors.recommendations?.message}

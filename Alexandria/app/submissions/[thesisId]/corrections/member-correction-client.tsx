@@ -18,6 +18,10 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import {
+  FormattedTextEditor,
+  type FormattedTextMode,
+} from "@/components/editor/formatted-text-editor";
 import { CommentSidePanel } from "@/components/review/comment-side-panel";
 import { DEPARTMENTS } from "@/lib/domain/departments";
 import {
@@ -850,6 +854,7 @@ export function MemberCorrectionClient({
           <LongTextEditor
             fieldKey="abstract"
             label="Abstract"
+            formatMode="prose"
             comments={commentsFor("abstract")}
             activeField={activeCommentField}
             onCommentIconClick={handleCommentIconClick}
@@ -860,6 +865,8 @@ export function MemberCorrectionClient({
           <LongTextEditor
             fieldKey="recommendations"
             label="Recommendations"
+            formatMode="list"
+            addItemLabel="Add recommendation"
             comments={commentsFor("recommendations")}
             activeField={activeCommentField}
             onCommentIconClick={handleCommentIconClick}
@@ -1148,6 +1155,8 @@ function LongTextEditor({
   value,
   disabled,
   onChange,
+  formatMode = "prose",
+  addItemLabel,
 }: {
   fieldKey: ReviewFieldKey;
   label: string;
@@ -1157,8 +1166,16 @@ function LongTextEditor({
   value: string;
   disabled: boolean;
   onChange: (value: string) => void;
+  formatMode?: FormattedTextMode;
+  addItemLabel?: string;
 }) {
   const [isOpen, setIsOpen] = useState(false);
+  const [sessionKey, setSessionKey] = useState(0);
+
+  function handleOpen() {
+    setSessionKey((prev) => prev + 1);
+    setIsOpen(true);
+  }
 
   return (
     <>
@@ -1170,8 +1187,8 @@ function LongTextEditor({
         onCommentIconClick={onCommentIconClick}
       >
         <div className={styles.longTextPreview}>
-          <p>{value || "Not provided"}</p>
-          <button type="button" onClick={() => setIsOpen(true)}>
+          <p className="whitespace-pre-wrap">{value || "Not provided"}</p>
+          <button type="button" onClick={handleOpen}>
             <Maximize2 size={13} aria-hidden="true" />
             {disabled ? "View full text" : "Edit full text"}
           </button>
@@ -1183,14 +1200,19 @@ function LongTextEditor({
           <DialogHeader>
             <DialogTitle>{label}</DialogTitle>
           </DialogHeader>
-          <textarea
-            className={styles.longTextEditor}
-            value={value}
-            onChange={(event) => onChange(event.target.value)}
-            disabled={disabled}
-            aria-label={label}
-            rows={16}
-          />
+          <div className="max-h-[60vh] overflow-y-auto pr-1">
+            <FormattedTextEditor
+              key={sessionKey}
+              value={value}
+              onChange={onChange}
+              formatMode={formatMode}
+              addItemLabel={addItemLabel}
+              disabled={disabled}
+              ariaLabel={label}
+              rows={16}
+              textareaClassName={styles.longTextEditor}
+            />
+          </div>
           <DialogFooter>
             <button
               type="button"

@@ -28,6 +28,7 @@ export function StepContent() {
         <ModalEditor
           label="Abstract"
           value={abstract}
+          formatMode="prose"
           onChange={(val) =>
             setValue("abstract", val, {
               shouldDirty: true,
