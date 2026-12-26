@@ -1,8 +1,9 @@
-import { Download, ExternalLink } from "lucide-react";
+import { ExternalLink } from "lucide-react";
 import type { ThesisDetail } from "@/lib/services/types";
 import DetailsSidebar from "@/components/layout/details-sidebar";
 import { RecommendationsPreview } from "@/components/layout/recommendations-preview";
 import { CiteApaButton } from "@/components/thesis/cite-apa-button";
+import { ThesisPdfPreview } from "@/components/thesis/thesis-pdf-preview";
 import { BackLink } from "@/components/ui/back-link";
 import { ResearchAreaChip } from "@/components/ui/research-area-chip";
 import { StudyProgressLabel } from "@/components/ui/study-progress-label";
@@ -212,49 +213,19 @@ export function ThesisDetailView({
             </div>
           )}
 
-          <section className="mt-8">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 className="text-lg font-semibold leading-snug text-[var(--color-text)]">
-                Preview
-              </h2>
-              <div className="flex flex-wrap items-center gap-2">
-                {thesis.file_access.has_primary_file && thesis.file_access.download_path && (
-                  <a
-                    href={thesis.file_access.download_path}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-md border border-[var(--color-border-interactive)] bg-[var(--color-surface-alt)] px-3 text-xs font-semibold text-[var(--color-text)] transition-colors hover:border-[var(--color-brand-bright)]/45 hover:bg-[var(--color-surface)]"
-                  >
-                    <Download size={14} aria-hidden />
-                    Download PDF
-                  </a>
-                )}
-                {thesis.file_access.preview_path && (
-                  <a
-                    href={thesis.file_access.preview_path}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    title="Open PDF in new tab"
-                    className="inline-flex h-9 items-center gap-1.5 rounded-md border border-[var(--color-border-interactive)] bg-[var(--color-surface-alt)] px-3 text-xs font-semibold text-[var(--color-text)] transition-colors hover:border-[var(--color-brand-bright)]/45 hover:bg-[var(--color-surface)]"
-                  >
-                    <ExternalLink size={14} aria-hidden />
-                    Open PDF
-                  </a>
-                )}
-              </div>
-            </div>
-
-            {thesis.file_access.has_primary_file &&
-            thesis.file_access.preview_path ? (
-              <iframe
-                title={`PDF preview: ${thesis.title}`}
-                src={thesis.file_access.preview_path}
-                className="mt-3 h-[72vh] min-h-[32rem] w-full rounded-lg border border-[var(--color-separator-mid)] bg-[var(--color-surface)]"
-              />
-            ) : (
-              <p className="mt-3 text-sm text-[var(--color-text-muted)]">
-                A PDF preview is not available for this thesis.
-              </p>
-            )}
-          </section>
+          <ThesisPdfPreview
+            title={thesis.title}
+            previewUrl={
+              thesis.file_access.has_primary_file
+                ? thesis.file_access.preview_path
+                : null
+            }
+            downloadUrl={
+              thesis.file_access.has_primary_file
+                ? thesis.file_access.download_path
+                : null
+            }
+          />
         </section>
 
       {showRightSidebar && (

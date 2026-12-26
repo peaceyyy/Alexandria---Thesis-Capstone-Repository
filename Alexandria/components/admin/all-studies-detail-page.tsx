@@ -5,6 +5,7 @@ import { useMemo } from "react";
 import { ArrowLeft, FileText, MessageSquareText } from "lucide-react";
 import { mockReviewSubmissions } from "@/components/admin/mock-data";
 import { StatusBadge } from "@/components/admin/status-badge";
+import { ThesisPdfPreview } from "@/components/thesis/thesis-pdf-preview";
 
 export function AllStudiesDetailPage({ submissionId }: { submissionId: number }) {
   const selectedSubmission = useMemo(() => {
@@ -114,18 +115,12 @@ export function AllStudiesDetailPage({ submissionId }: { submissionId: number })
               <>
                 <p className="text-sm font-medium text-white">{selectedSubmission.primaryFile.fileName}</p>
                 <p className="mt-1 text-xs text-[#9ea4ad]">{selectedSubmission.primaryFile.fileSize}</p>
-                <a
-                  href={selectedSubmission.primaryFile.pdfUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="mt-3 inline-flex rounded-[7px] bg-[#368bfe] px-3 py-2 text-[12px] font-semibold text-white transition hover:opacity-90"
-                >
-                  Open PDF
-                </a>
-                <iframe
-                  src={selectedSubmission.primaryFile.pdfUrl}
-                  title={`${selectedSubmission.title} PDF preview`}
-                  className="mt-4 h-[420px] w-full rounded-[8px] border border-white/10 bg-white"
+                <ThesisPdfPreview
+                  title={selectedSubmission.title}
+                  previewUrl={selectedSubmission.primaryFile.pdfUrl}
+                  downloadUrl={selectedSubmission.primaryFile.pdfUrl}
+                  downloadFileName={selectedSubmission.primaryFile.fileName}
+                  variant="admin-mock"
                 />
               </>
             ) : (
