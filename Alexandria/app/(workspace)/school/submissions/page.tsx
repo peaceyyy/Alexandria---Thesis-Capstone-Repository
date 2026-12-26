@@ -22,7 +22,11 @@ const SUBMISSION_TIME_FORMATTER = new Intl.DateTimeFormat("en-US", {
 });
 
 function formatSubmissionTimestamp(value: string): string | null {
-  const normalized = value.includes("T") ? value : value.replace(" ", "T");
+  const normalized = value
+    .trim()
+    .replace(/^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2})/, "$1T$2")
+    .replace(/(T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?[+-]\d{2})$/, "$1:00")
+    .replace(/(T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?[+-]\d{2})(\d{2})$/, "$1:$2");
   const date = new Date(normalized);
   if (Number.isNaN(date.getTime())) {
     return null;
