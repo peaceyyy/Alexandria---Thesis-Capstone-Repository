@@ -69,14 +69,18 @@ CREATE TABLE alexandria_prod_db.theses (
       AND public_released_by IS NOT NULL
       AND review_status = 'accepted'
       AND project_progress IS NOT DISTINCT FROM 'completed'
-      AND completed_on IS NOT NULL
-      AND completed_on <= (public_released_at AT TIME ZONE 'Asia/Manila')::date
+      AND (
+        completed_on IS NULL
+        OR completed_on <= (public_released_at AT TIME ZONE 'Asia/Manila')::date
+      )
       AND (
         study_type = 'capstone'
         OR (
           study_type = 'thesis'
-          AND conference_presented_on IS NOT NULL
-          AND conference_presented_on <= (public_released_at AT TIME ZONE 'Asia/Manila')::date
+          AND (
+            conference_presented_on IS NULL
+            OR conference_presented_on <= (public_released_at AT TIME ZONE 'Asia/Manila')::date
+          )
           AND NULLIF(btrim(conference), '') IS NOT NULL
         )
       )
