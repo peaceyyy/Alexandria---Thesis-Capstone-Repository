@@ -35,9 +35,7 @@ export function StudyProgressLabel({
     <span className="inline-flex flex-wrap items-center gap-1.5">
       <span>{label}</span>
       {showAccess && !publicReleased && progress != null && (
-        <span className="text-[var(--color-text-muted)]">
-          · University only
-        </span>
+        <span className="text-[var(--color-text-muted)]">University only</span>
       )}
       <Tooltip open={open} onOpenChange={setOpen}>
         <TooltipTrigger
