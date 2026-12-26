@@ -172,10 +172,10 @@ export function StepStudyBasics({
           label={
             publicReleaseEnabled ? "Final Defense Date" : "Publication Date"
           }
-          required
+          required={!publicReleaseEnabled}
           hint={
             publicReleaseEnabled
-              ? "The date your final departmental defense was passed."
+              ? "Optional. The date your final departmental defense was passed."
               : "The date your thesis was presented or formally published."
           }
         >
@@ -184,6 +184,7 @@ export function StepStudyBasics({
               publicReleaseEnabled ? "final defense date" : "publication date"
             }
             value={milestoneDate}
+            clearable={publicReleaseEnabled}
             onChange={(val) =>
               setValue(milestoneField, val, {
                 shouldDirty: true,

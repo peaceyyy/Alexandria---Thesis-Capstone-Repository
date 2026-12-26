@@ -845,13 +845,17 @@ describe("school-review-service", () => {
       ...overrides,
     });
 
-    it("keeps public release when only optional journal fields change and maps a missing publication date to null", async () => {
+    it("keeps public release when only optional journal fields or non-gating dates change", async () => {
       const txQueries = setupAdminEdit(releasedThesis());
 
       const result = await adminUpdateSchoolSubmissionMetadata({
         thesisId: 7,
-        values: { publication_link: "https://example.org/journal-paper" },
-        correctionReason: "Added journal link",
+        values: {
+          publication_link: "https://example.org/journal-paper",
+          completed_on: "",
+          conference_presented_on: "",
+        },
+        correctionReason: "Added journal link and cleared unrecorded dates",
       });
 
       expect(result.error).toBeNull();
@@ -859,6 +863,21 @@ describe("school-review-service", () => {
       const update = txQueries.find((entry) => entry.query.includes("UPDATE alexandria_scratch.theses"));
       expect(update?.query).not.toContain("public_released_at = NULL");
       expect(txQueries.some((entry) => entry.query.includes("'public_withdrawn'"))).toBe(false);
+    });
+
+    it("allows admins to clear proposal_approved_on to null and withdraws public release", async () => {
+      const txQueries = setupAdminEdit(releasedThesis());
+
+      const result = await adminUpdateSchoolSubmissionMetadata({
+        thesisId: 7,
+        values: { proposal_approved_on: "" },
+        correctionReason: "Proposal date was incorrect and not yet confirmed",
+      });
+
+      expect(result.error).toBeNull();
+      const update = txQueries.find((entry) => entry.query.includes("UPDATE alexandria_scratch.theses"));
+      expect(update?.query).toContain("public_released_at = NULL");
+      expect(update?.values).not.toContain("2026-01-15");
     });
 
     it("withdraws public release when release evidence changes and records which fields caused it", async () => {
@@ -951,11 +970,16 @@ describe("school-review-service", () => {
       const selfMod = await setSchoolPublicRelease({ thesisId: 7, makePublic: true, evidenceConfirmed: true, expectedVersion: String(thesis.release_version) });
       expect(selfMod.error?.code).toBe("FORBIDDEN");
 
-      // 2) Thesis missing conference presentation date is rejected.
+      // 2) Thesis missing conference name is rejected even when presentation date is omitted.
       vi.mocked(requireRole).mockResolvedValue(admin());
-      thesis = releasedThesis({ public_released_at: null, public_released_by: null, conference_presented_on: null });
-      const missingDate = await setSchoolPublicRelease({ thesisId: 7, makePublic: true, evidenceConfirmed: true, expectedVersion: String(thesis.release_version) });
-      expect(missingDate.error?.code).toBe("VALIDATION_FAILED");
+      thesis = releasedThesis({ public_released_at: null, public_released_by: null, conference: null, conference_presented_on: null });
+      const missingConference = await setSchoolPublicRelease({ thesisId: 7, makePublic: true, evidenceConfirmed: true, expectedVersion: String(thesis.release_version) });
+      expect(missingConference.error?.code).toBe("VALIDATION_FAILED");
+
+      // 2b) Thesis with conference name but no defense/presentation dates can be released.
+      thesis = releasedThesis({ public_released_at: null, public_released_by: null, completed_on: null, conference_presented_on: null });
+      const releasedWithoutDates = await setSchoolPublicRelease({ thesisId: 7, makePublic: true, evidenceConfirmed: true, expectedVersion: String(thesis.release_version) });
+      expect(releasedWithoutDates.error).toBeNull();
 
       // 3) PDF byte size mismatch fails before releasing.
       thesis = releasedThesis({ public_released_at: null, public_released_by: null });

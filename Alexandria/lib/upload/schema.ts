@@ -57,32 +57,28 @@ export function createThesisFormSchema(publicReleaseEnabled = false) {
       }
 
       if (publicReleaseEnabled) {
-        if (!data.completed_on) {
-          context.addIssue({
-            code: "custom",
-            path: ["completed_on"],
-            message: "Final defense date is required for completed work",
-          });
-        } else if (!isValidCalendarDate(data.completed_on)) {
-          context.addIssue({
-            code: "custom",
-            path: ["completed_on"],
-            message: "Use a valid final defense date",
-          });
-        } else {
-          if (data.completed_on > today) {
+        if (data.completed_on) {
+          if (!isValidCalendarDate(data.completed_on)) {
             context.addIssue({
               code: "custom",
               path: ["completed_on"],
-              message: "Date cannot be later than today",
+              message: "Use a valid final defense date",
             });
-          }
-          if (hasValidProposalDate && data.completed_on < data.proposal_approved_on) {
-            context.addIssue({
-              code: "custom",
-              path: ["completed_on"],
-              message: "Final defense date cannot be earlier than the proposal approval date",
-            });
+          } else {
+            if (data.completed_on > today) {
+              context.addIssue({
+                code: "custom",
+                path: ["completed_on"],
+                message: "Date cannot be later than today",
+              });
+            }
+            if (hasValidProposalDate && data.completed_on < data.proposal_approved_on) {
+              context.addIssue({
+                code: "custom",
+                path: ["completed_on"],
+                message: "Final defense date cannot be earlier than the proposal approval date",
+              });
+            }
           }
         }
 

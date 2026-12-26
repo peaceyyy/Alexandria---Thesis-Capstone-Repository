@@ -14,6 +14,7 @@ export type ProgressRequirementInput = {
   publicationLink: string | null | undefined;
   conference: string | null | undefined;
   hasPrimaryPdf: boolean;
+  requireProposalApprovedOn?: boolean;
 };
 
 export function isProjectProgress(value: unknown): value is ProjectProgress {
@@ -34,10 +35,11 @@ export function getProgressRequirementErrors({
   publicationLink,
   conference,
   hasPrimaryPdf,
+  requireProposalApprovedOn = true,
 }: ProgressRequirementInput): string[] {
   const errors: string[] = [];
 
-  if (!proposalApprovedOn?.trim()) {
+  if (requireProposalApprovedOn && !proposalApprovedOn?.trim()) {
     errors.push("Proposal approval date is required for work in progress.");
   }
 
@@ -53,10 +55,12 @@ export function getProgressRequirementErrors({
     const hasValidProposalDate = Boolean(
       proposalApprovedOn && isValidCalendarDate(proposalApprovedOn),
     );
-    if (!completedOn || !isValidCalendarDate(completedOn) || completedOn > today) {
-      errors.push("A valid final defense date is required for completed work.");
-    } else if (hasValidProposalDate && completedOn < proposalApprovedOn!) {
-      errors.push("Final defense date cannot be earlier than the proposal approval date.");
+    if (completedOn) {
+      if (!isValidCalendarDate(completedOn) || completedOn > today) {
+        errors.push("Final defense date must be valid and cannot be later than today.");
+      } else if (hasValidProposalDate && completedOn < proposalApprovedOn!) {
+        errors.push("Final defense date cannot be earlier than the proposal approval date.");
+      }
     }
     if (
       conferencePresentedOn
@@ -106,17 +110,21 @@ export function getPublicReleaseRequirementErrors(evidence: PublicReleaseEvidenc
     evidence.proposalApprovedOn && isValidCalendarDate(evidence.proposalApprovedOn),
   );
   if (evidence.progress !== "completed") errors.push("Only completed studies can become public.");
-  if (!evidence.completedOn || !isValidCalendarDate(evidence.completedOn) || evidence.completedOn > evidence.today) {
-    errors.push("A valid final defense date is required.");
-  } else if (hasValidProposalDate && evidence.completedOn < evidence.proposalApprovedOn!) {
-    errors.push("Final defense date cannot be earlier than the proposal approval date.");
+  if (evidence.completedOn) {
+    if (!isValidCalendarDate(evidence.completedOn) || evidence.completedOn > evidence.today) {
+      errors.push("Final defense date must be valid and cannot be later than today.");
+    } else if (hasValidProposalDate && evidence.completedOn < evidence.proposalApprovedOn!) {
+      errors.push("Final defense date cannot be earlier than the proposal approval date.");
+    }
   }
   if (!evidence.hasPrimaryPdf) errors.push("A final PDF is required.");
   if (evidence.studyType === "thesis") {
-    if (!evidence.conferencePresentedOn || !isValidCalendarDate(evidence.conferencePresentedOn) || evidence.conferencePresentedOn > evidence.today) {
-      errors.push("An actual conference presentation date is required.");
-    } else if (hasValidProposalDate && evidence.conferencePresentedOn < evidence.proposalApprovedOn!) {
-      errors.push("Conference presentation date cannot be earlier than the proposal approval date.");
+    if (evidence.conferencePresentedOn) {
+      if (!isValidCalendarDate(evidence.conferencePresentedOn) || evidence.conferencePresentedOn > evidence.today) {
+        errors.push("Conference presentation date must be valid and cannot be later than today.");
+      } else if (hasValidProposalDate && evidence.conferencePresentedOn < evidence.proposalApprovedOn!) {
+        errors.push("Conference presentation date cannot be earlier than the proposal approval date.");
+      }
     }
     if (!evidence.conference?.trim()) errors.push("Conference name is required.");
   }

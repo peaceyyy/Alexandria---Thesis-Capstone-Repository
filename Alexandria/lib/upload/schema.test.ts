@@ -128,4 +128,18 @@ describe("upload schema and step mapping", () => {
 
     expect(result.success).toBe(true);
   });
+
+  it("allows completed work without final defense or conference presentation dates when publicReleaseEnabled is true", () => {
+    const result = createThesisFormSchema(true).safeParse(
+      makeValidValues({
+        type_of_study: "thesis",
+        project_progress: "completed",
+        proposal_approved_on: "2026-01-10",
+        completed_on: "",
+        conference_presented_on: "",
+      }),
+    );
+
+    expect(result.success).toBe(true);
+  });
 });

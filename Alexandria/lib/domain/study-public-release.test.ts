@@ -35,16 +35,34 @@ describe("staging public release", () => {
     expect(getThesisAccess(completed, null, true).canDownloadPdf).toBe(false);
   });
 
-  it("requires conference presentation for a thesis and accepts verified deployment for a capstone", () => {
+  it("allows completed work with a final PDF even when final defense date is omitted", () => {
+    expect(getProgressRequirementErrors({
+      progress: "completed", proposalApprovedOn: "2025-05-01", completedOn: null,
+      publicationDate: null, publicationLink: null, conference: null,
+      hasPrimaryPdf: true, publicReleaseEnabled: true,
+    })).toEqual([]);
+  });
+
+  it("allows missing proposal approval date when admin override disables requiring it", () => {
+    expect(getProgressRequirementErrors({
+      progress: "in_progress", proposalApprovedOn: null,
+      publicationDate: null, publicationLink: null, conference: null,
+      hasPrimaryPdf: false, publicReleaseEnabled: true, requireProposalApprovedOn: false,
+    })).toEqual([]);
+  });
+
+  it("requires conference name for a thesis without requiring presentation or defense dates", () => {
     const evidence = {
-      progress: "completed", completedOn: "2025-11-01", conferencePresentedOn: null,
+      progress: "completed", completedOn: null, conferencePresentedOn: null,
       conference: null, hasPrimaryPdf: true, evidenceConfirmed: true, today: "2025-12-01",
     } as const;
-    expect(getPublicReleaseRequirementErrors({ ...evidence, studyType: "thesis" })).toContain("An actual conference presentation date is required.");
+    expect(getPublicReleaseRequirementErrors({ ...evidence, studyType: "thesis" })).toEqual(["Conference name is required."]);
+    expect(getPublicReleaseRequirementErrors({ ...evidence, studyType: "thesis", conference: "Conference" })).toEqual([]);
     expect(getPublicReleaseRequirementErrors({ ...evidence, studyType: "capstone" })).toEqual([]);
     expect(getPublicReleaseRequirementErrors({ ...evidence, studyType: "capstone", evidenceConfirmed: false })).not.toEqual([]);
     expect(getPublicReleaseRequirementErrors({ ...evidence, studyType: "thesis", conference: "Conference", conferencePresentedOn: "2025-11-10" })).toEqual([]);
     expect(getPublicReleaseRequirementErrors({ ...evidence, studyType: "thesis", conference: "Conference", conferencePresentedOn: "2025-12-30" })).not.toEqual([]);
+    expect(getPublicReleaseRequirementErrors({ ...evidence, studyType: "capstone", completedOn: "2025-12-30" })).not.toEqual([]);
   });
 
   it("labels unknown progress as unverified instead of work in progress", () => {

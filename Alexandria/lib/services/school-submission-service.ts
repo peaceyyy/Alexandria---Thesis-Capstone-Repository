@@ -270,7 +270,7 @@ export async function submitSchoolThesis(
       hasPrimaryPdf: file instanceof File,
     });
     const repositoryDate = input.project_progress === "completed"
-      ? (publicReleaseEnabled ? completedOn : publicationDate)
+      ? (publicReleaseEnabled ? (completedOn ?? publicationDate ?? proposalApprovedOn) : publicationDate)
       : proposalApprovedOn;
     if (progressError || !repositoryDate) {
       return err(makeError(

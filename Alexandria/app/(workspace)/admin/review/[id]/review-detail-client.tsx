@@ -605,9 +605,6 @@ export function ReviewDetailClient({
         adminDraft.studyType !== initialAdminDraft.studyType
         || adminDraft.projectProgress !== initialAdminDraft.projectProgress
         || adminDraft.proposalApprovedOn !== initialAdminDraft.proposalApprovedOn
-        || (adminDraft.projectProgress === "completed" ? adminDraft.completedOn : "") !== initialAdminDraft.completedOn
-        || (adminDraft.studyType === "thesis" && adminDraft.projectProgress === "completed" ? adminDraft.conferencePresentedOn : "")
-          !== initialAdminDraft.conferencePresentedOn
         || draftConferenceValue !== initialAdminDraft.conference.trim()
         || draftDeploymentLinkValue
           !== (initialAdminDraft.studyType === "capstone" ? initialAdminDraft.deploymentLink.trim() : "")
@@ -846,10 +843,20 @@ export function ReviewDetailClient({
               {publicReleaseEnabled && reviewActions.setPublicRelease && canCommentOverride && submission.reviewStatus === "accepted" && submission.projectProgress === "completed" && (
                 <section className="flex flex-col gap-3 text-sm">
                   <StudyProgressLabel progress={submission.projectProgress} publicReleased={submission.publicReleased} />
-                  {!submission.publicReleased && <label className="flex items-start gap-2 text-xs leading-5 text-[var(--color-text-muted)]">
-                    <input type="checkbox" checked={releaseConfirmed} onChange={(event) => setConfirmedReleaseVersion(event.target.checked ? submission.releaseVersion ?? null : null)} disabled={isActionPending || isAdminDirectEditing} />
-                    {submission.studyType === "thesis" ? "I verified the actual conference presentation, final PDF and permission to share it publicly." : "I verified actual capstone deployment, the final PDF and permission to share it publicly."}
-                  </label>}
+                  {!submission.publicReleased && (
+                    <label className="flex cursor-pointer items-start gap-2 text-xs leading-5 text-[var(--color-text-muted)]">
+                      <input
+                        type="checkbox"
+                        className="mt-[3px] h-3.5 w-3.5 shrink-0"
+                        checked={releaseConfirmed}
+                        onChange={(event) => setConfirmedReleaseVersion(event.target.checked ? submission.releaseVersion ?? null : null)}
+                        disabled={isActionPending || isAdminDirectEditing}
+                      />
+                      <span>
+                        {submission.studyType === "thesis" ? "I verified the actual conference presentation, final PDF and permission to share it publicly." : "I verified actual capstone deployment, the final PDF and permission to share it publicly."}
+                      </span>
+                    </label>
+                  )}
                   <button type="button" className="rounded-md border border-[var(--color-separator-mid)] px-3 py-2 font-semibold disabled:opacity-50"
                     disabled={isActionPending || isAdminDirectEditing || (!submission.publicReleased && !releaseConfirmed)}
                     onClick={() => {
@@ -1168,7 +1175,7 @@ export function ReviewDetailClient({
                   ) : <StudyProgressLabel progress={submission.projectProgress} publicReleased={submission.publicReleased} showAccess={submission.reviewStatus === "accepted"} />}
                 </ReviewableField>
                 <ReviewableField fieldKey="proposal_approved_on" label="Proposal Approval Date" comments={fieldComments("proposal_approved_on")} isActive={activeCommentField === "proposal_approved_on"} onCommentIconClick={handleCommentIconClick}>
-                  {isAdminDirectEditing ? <DatePicker label="proposal approval date" max={today} value={adminDraft.proposalApprovedOn} onChange={(value) => updateAdminDraft("proposalApprovedOn", value)} /> : <p style={{ margin: 0, fontSize: 14, fontWeight: 500, color: "var(--color-text)" }}>{submission.proposalApprovedOn ?? "Not provided"}</p>}
+                  {isAdminDirectEditing ? <DatePicker label="proposal approval date" max={today} clearable value={adminDraft.proposalApprovedOn} onChange={(value) => updateAdminDraft("proposalApprovedOn", value)} /> : <p style={{ margin: 0, fontSize: 14, fontWeight: 500, color: "var(--color-text)" }}>{submission.proposalApprovedOn ?? "Not provided"}</p>}
                 </ReviewableField>
               </div>
 
@@ -1176,7 +1183,7 @@ export function ReviewDetailClient({
                 <ReviewableField fieldKey="completed_on" label="Final Defense Date" comments={fieldComments("completed_on")} isActive={activeCommentField === "completed_on"} onCommentIconClick={handleCommentIconClick}>
                   {isAdminDirectEditing ? (
                     <>
-                      <DatePicker label="final defense date" max={today} clearable={adminDraft.projectProgress !== "completed"} disabled={adminDraft.projectProgress !== "completed"} value={adminDraft.completedOn} onChange={(value) => updateAdminDraft("completedOn", value)} />
+                      <DatePicker label="final defense date" max={today} clearable disabled={adminDraft.projectProgress !== "completed"} value={adminDraft.completedOn} onChange={(value) => updateAdminDraft("completedOn", value)} />
                       {adminDraft.projectProgress !== "completed" && (
                         <p className="mt-1 text-xs text-[var(--color-text-muted)]">Will be cleared when saved as Work in progress.</p>
                       )}

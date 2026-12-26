@@ -351,7 +351,9 @@ function validateAndMergeMetadata(
   values: Partial<SubmitThesisInput>,
   enforceCompletedRequirements: boolean,
   hasPrimaryPdf: boolean,
+  options?: { allowNullDates?: boolean },
 ) {
+  const allowNullDates = options?.allowNullDates === true;
   const title = values.title !== undefined ? values.title.trim() : existing.title;
   if (title.length < 5) {
     return { error: "Title must be at least 5 characters" };
@@ -391,10 +393,13 @@ function validateAndMergeMetadata(
   const proposalApprovedOn = values.proposal_approved_on !== undefined
     ? normalizeOptionalString(values.proposal_approved_on)
     : existing.proposal_approved_on;
-  if (!proposalApprovedOn || !isValidCalendarDate(proposalApprovedOn)) {
+  if (!proposalApprovedOn) {
+    if (!allowNullDates) {
+      return { error: "Proposal approval date must be valid." };
+    }
+  } else if (!isValidCalendarDate(proposalApprovedOn)) {
     return { error: "Proposal approval date must be valid." };
-  }
-  if (proposalApprovedOn > currentCalendarDate) {
+  } else if (proposalApprovedOn > currentCalendarDate) {
     return { error: "Proposal approval date cannot be later than today." };
   }
 
@@ -522,6 +527,7 @@ function validateAndMergeMetadata(
       publicationLink,
       conference,
       hasPrimaryPdf,
+      requireProposalApprovedOn: !allowNullDates,
     });
     if (progressError) {
       return { error: progressError };
@@ -1290,6 +1296,7 @@ export async function adminUpdateSchoolSubmissionMetadata(
         input.values,
         thesis.review_status === "accepted",
         Boolean(primaryFile),
+        { allowNullDates: true },
       );
       if ("error" in validated) {
         throw makeError("VALIDATION_FAILED", validated.error ?? "Invalid metadata changes.");
@@ -1364,7 +1371,7 @@ export async function adminUpdateSchoolSubmissionMetadata(
         },
       );
 
-      const releaseCriticalFields: ReviewFieldKey[] = ["study_type", "project_progress", "proposal_approved_on", "completed_on", "conference_presented_on", "conference", "deployment_link", "authors", "advisers"];
+      const releaseCriticalFields: ReviewFieldKey[] = ["study_type", "project_progress", "proposal_approved_on", "conference", "deployment_link", "authors", "advisers"];
       const criticalEdits = editedFieldKeys.filter((key) => releaseCriticalFields.includes(key));
       const revokeRelease = hasPublicRelease(thesis) && criticalEdits.length > 0;
       await txSql`
