@@ -20,7 +20,8 @@ Use this when you already set up the server and database. For first-time setup o
 - **Always update staging first.** Check it works before touching production.
 - **Never kill bare `next-server`.** Staging and production share the same user (`s24103175`). Always match by port (`20348` for staging, `20365` for prod).
 - **Never kill your SSH shell PID.** In `ps -o pid,ppid,args`, the first number is the process PID and the second number is the parent (`PPID`). Only kill the `bun` wrapper PID for the target port and its child `next start` PID.
-- **Watch for auto-respawn.** If the DCISM Custom App supervisor owns the app, it restarts on its own after you kill the old PIDs. Only run the `nohup` start command if nothing comes back after a few seconds (for example, if Apache returns `503`).
+- **Watch for auto-respawn and avoid `EADDRINUSE`.** If the DCISM Custom App supervisor owns the app, it restarts on its own after you kill the old PIDs. Always check that nothing is listening on that port before starting manually.
+- **Detach properly (never plain `nohup bun run --bun start`).** `bun run` spawns `next start` as a child script, and plain `nohup` can stay attached to your SSH terminal — causing `SIGHUP` crashes when you close PowerShell or after ~1 hour of SSH idle timeout. Use `setsid -f nohup` directly on `./node_modules/next/dist/bin/next` and confirm `PPID=1`, `PID == SID`, and `TT=?`.
 
 ## Step 0: Connect from PowerShell
 
@@ -50,8 +51,8 @@ cd Alexandria
 ### 2. Stop only the old staging process (port `20348`)
 
 ```bash
-BUN_PID=$(ps -u "$USER" -o pid=,args= | grep -E 'bun.*--port[= ]20348([^0-9]|$)' | grep -v grep | awk '{print $1}')
-echo "Found staging bun PID: $BUN_PID"
+BUN_PID=$(ps -u "$USER" -o pid=,args= | grep -E '(bun|next).*--port[= ]20348([^0-9]|$)' | grep -v grep | awk '{print $1}')
+echo "Found staging PID: $BUN_PID"
 
 if [ -n "$BUN_PID" ]; then
   for p in $BUN_PID; do
@@ -66,29 +67,32 @@ fi
 ### 3. Check if it restarted on its own — if not, start it detached
 
 ```bash
-ps -u "$USER" -o pid,ppid,args | grep -E 'bun.*--port[= ]20348([^0-9]|$)' | grep -v grep
+ps -u "$USER" -o pid,ppid,sid,tty,args | grep -E '(bun|next).*--port[= ]20348([^0-9]|$)' | grep -v grep
 ```
 
 - **If a new PID shows up:** skip to Step 4.
-- **If nothing shows up:** start staging detached so closing PowerShell will not kill it:
+- **If nothing shows up:** start staging directly with `bun` in its own detached session (no terminal attached, and `>>` preserves previous crash logs):
 
 ```bash
 cd ~/alexandria-staging.dcism.org/alexandria-staging/Alexandria
-nohup /data/users/s24103175/.bun/bin/bun --env-file=.env.local run --bun start --hostname 127.0.0.1 --port 20348 \
-  </dev/null >~/alexandria-staging.log 2>&1 &
+setsid -f nohup /data/users/s24103175/.bun/bin/bun --env-file=.env.local ./node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 20348 \
+  </dev/null >>~/alexandria-staging.log 2>&1
 sleep 3
-ps -u "$USER" -o pid,ppid,args | grep -E 'bun.*--port[= ]20348([^0-9]|$)' | grep -v grep
+ps -u "$USER" -o pid,ppid,sid,tty,args | grep -E 'bun.*--port[= ]20348([^0-9]|$)' | grep -v grep
 ```
+
+Confirm **`PPID` is `1`**, **`PID` equals `SID`**, and **`TT` is `?`**.
 
 ### 4. Check that staging works
 
 ```bash
-curl -sS -I -H 'Host: alexandria-staging.dcism.org' http://127.0.0.1:20348/api/school/theses/1/file
+curl -sS -I -H 'Host: alexandria-staging.dcism.org' http://127.0.0.1:20348/home
+curl -sS -I https://alexandria-staging.dcism.org/home
 curl -sS -I https://alexandria-staging.dcism.org/api/school/theses/1/file
 curl -sS -I https://alexandria-staging.dcism.org/api/school/theses/2/file
 ```
 
-Expected: `200 OK` on `/1/file` (`application/pdf`, `2545` bytes) and `404` when signed out on `/2/file`.
+Expected: `200 OK` on `/home` (`X-Powered-By: Next.js`). On `/1/file`, expect `200 OK` (`application/pdf`, `2545` bytes) if thesis `1` is present and public, or JSON `404` otherwise (never Apache `503`). On `/2/file`, expect `404` when signed out.
 
 ---
 
@@ -113,8 +117,8 @@ chmod 0600 .env.local
 ### 2. Stop only the old production process (port `20365`)
 
 ```bash
-BUN_PID=$(ps -u "$USER" -o pid=,args= | grep -E 'bun.*--port[= ]20365([^0-9]|$)' | grep -v grep | awk '{print $1}')
-echo "Found prod bun PID: $BUN_PID"
+BUN_PID=$(ps -u "$USER" -o pid=,args= | grep -E '(bun|next).*--port[= ]20365([^0-9]|$)' | grep -v grep | awk '{print $1}')
+echo "Found prod PID: $BUN_PID"
 
 if [ -n "$BUN_PID" ]; then
   for p in $BUN_PID; do
@@ -129,19 +133,21 @@ fi
 ### 3. Check if it restarted on its own — if not, start it detached
 
 ```bash
-ps -u "$USER" -o pid,ppid,args | grep -E 'bun.*--port[= ]20365([^0-9]|$)' | grep -v grep
+ps -u "$USER" -o pid,ppid,sid,tty,args | grep -E '(bun|next).*--port[= ]20365([^0-9]|$)' | grep -v grep
 ```
 
 - **If a new PID shows up:** skip to Step 4.
-- **If nothing shows up:** start production detached so closing PowerShell will not kill it:
+- **If nothing shows up:** start production directly with `bun` in its own detached session (no terminal attached, and `>>` preserves previous crash logs):
 
 ```bash
 cd ~/alexandria.dcism.org/alexandria-prod/Alexandria
-nohup /data/users/s24103175/.bun/bin/bun --env-file=.env.local run --bun start --hostname 127.0.0.1 --port 20365 \
-  </dev/null >~/alexandria-prod.log 2>&1 &
+setsid -f nohup /data/users/s24103175/.bun/bin/bun --env-file=.env.local ./node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 20365 \
+  </dev/null >>~/alexandria-prod.log 2>&1
 sleep 3
-ps -u "$USER" -o pid,ppid,args | grep -E 'bun.*--port[= ]20365([^0-9]|$)' | grep -v grep
+ps -u "$USER" -o pid,ppid,sid,tty,args | grep -E 'bun.*--port[= ]20365([^0-9]|$)' | grep -v grep
 ```
+
+Confirm **`PPID` is `1`**, **`PID` equals `SID`**, and **`TT` is `?`**.
 
 ### 4. Check that production works
 
@@ -156,11 +162,13 @@ Expected: `200 OK` on both.
 
 ## Troubleshooting
 
-- **`503 Service Unavailable` from Apache** — Nothing is listening on that port (`20348` or `20365`). Run Step 3 (`nohup`) for that environment and check the log file below.
+- **`503 Service Unavailable` from Apache** — Nothing is listening on that port (`20348` or `20365`). Run Step 3 (`setsid -f nohup`) for that environment and check the log file below.
+- **`error: script "start" was terminated by signal SIGHUP (Terminal hung up)`** — The app was started through `bun run --bun start` without `setsid`, so closing SSH or hitting the ~1-hour idle timeout killed it. Restart it using Step 3 (`setsid -f nohup` directly on `./node_modules/next/dist/bin/next`) and confirm `PPID=1`, `PID == SID`, and `TT=?`.
 - **App crashed or `EADDRINUSE`** — Check the log to see why:
   ```bash
   tail -n 40 ~/alexandria-staging.log   # staging
   tail -n 40 ~/alexandria-prod.log      # prod
   ```
-- **Leftover child process holding the port** — Repeat Step 2 to make sure no old `bun` or `next start` process for that port is still running before starting a new one.
+- **Leftover process holding the port** — Repeat Step 2 to make sure no old `bun` or `next start` process for that port is still running before starting a new one.
+- **Server reboot** — `setsid -f nohup` survives SSH disconnects and idle timeouts, not a full server reboot. Since `Linger=no` on `ver.dcism.org`, `systemd --user` services will not run after logout; use `crontab` or DCISM's Custom App supervisor if you want automatic restart after a reboot.
 - **Wrong `bun` version** — Check `/data/users/s24103175/.bun/bin/bun --version` (should be `1.4.5`, matching `Alexandria/package.json`).
